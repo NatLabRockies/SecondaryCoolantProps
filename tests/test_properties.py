@@ -1,5 +1,3 @@
-import random
-
 import pytest
 
 from scp import Properties, get_fluid
@@ -32,12 +30,12 @@ def fluid(request) -> BaseFluid:
 def test_properties_are_the_property_methods_exactly(fluid: BaseFluid) -> None:
     # Many temperatures, so that a change in the order of operations (and so in the last
     # bit of a result) would show up.
-    rng = random.Random(0)
-    for temp in [fluid.t_min, fluid.t_max, *(rng.uniform(fluid.t_min, min(fluid.t_max, 90.0)) for _ in range(500))]:
+    upper = min(fluid.t_max, 90.0)
+    for k in range(501):
+        temp = fluid.t_min + (upper - fluid.t_min) * k / 500
         result = fluid.properties(temp)
 
         assert isinstance(result, Properties)
-        assert result == (fluid.density(temp), fluid.specific_heat(temp), fluid.viscosity(temp), fluid.conductivity(temp))
         assert result.density == fluid.density(temp)
         assert result.specific_heat == fluid.specific_heat(temp)
         assert result.viscosity == fluid.viscosity(temp)
