@@ -27,6 +27,8 @@ def eg(request) -> EthyleneGlycol:
     indirect=("eg",),
 )
 def test_properties(
+    wrap,
+    unwrap,
     eg: EthyleneGlycol,
     temp_c: float,
     viscosity: float,
@@ -35,10 +37,10 @@ def test_properties(
     conductivity: float,
 ) -> None:
     # Error tolerance: 0.1%
-    assert eg.viscosity(temp_c) == pytest.approx(viscosity, rel=0.001)
-    assert eg.density(temp_c) == pytest.approx(density, rel=0.001)
-    assert eg.specific_heat(temp_c) == pytest.approx(specific_heat, rel=0.001)
-    assert eg.conductivity(temp_c) == pytest.approx(conductivity, rel=0.001)
+    assert unwrap(eg.viscosity(wrap(temp_c))) == pytest.approx(viscosity, rel=0.001)
+    assert unwrap(eg.density(wrap(temp_c))) == pytest.approx(density, rel=0.001)
+    assert unwrap(eg.specific_heat(wrap(temp_c))) == pytest.approx(specific_heat, rel=0.001)
+    assert unwrap(eg.conductivity(wrap(temp_c))) == pytest.approx(conductivity, rel=0.001)
 
 
 @pytest.mark.parametrize(
@@ -52,13 +54,13 @@ def test_properties(
         (0.6, -51.201),
     ],
 )
-def test_freeze_point(eg: float, freeze_point: float) -> None:
+def test_freeze_point(wrap, unwrap, eg: float, freeze_point: float) -> None:
     # Error tolerance: 0.01C
-    assert EthyleneGlycol(eg).freeze_point(eg) == pytest.approx(freeze_point, abs=0.01)
+    assert unwrap(EthyleneGlycol(eg).freeze_point(wrap(eg))) == pytest.approx(freeze_point, abs=0.01)
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
-def test_out_of_range_temps() -> None:
+def test_out_of_range_temps(wrap, unwrap) -> None:
     eg = EthyleneGlycol(0.4)
-    assert eg.density(-50) == pytest.approx(eg.density(eg.t_min), abs=0.01)
-    assert eg.density(150) == pytest.approx(eg.density(eg.t_max), abs=0.01)
+    assert unwrap(eg.density(wrap(-50))) == pytest.approx(eg.density(eg.t_min), abs=0.01)
+    assert unwrap(eg.density(wrap(150))) == pytest.approx(eg.density(eg.t_max), abs=0.01)
