@@ -8,9 +8,7 @@ Array inputs are evaluated with the array's own library, found through the Pytho
 API standard (https://data-apis.org/array-api/): ``x.__array_namespace__()``.  This works
 for numpy >= 2, JAX, CuPy and any other library that implements the standard, and the
 result is an array from the same library, with the same shape.  scp does not depend on
-or import any array library itself.  Arrays from libraries that do not implement the
-standard directly (PyTorch, Dask, numpy < 2) are supported when the optional
-``array-api-compat`` package is installed.
+or import any array library itself.
 """
 
 from __future__ import annotations
@@ -37,9 +35,7 @@ FloatOrArray: TypeAlias = "float | SupportsArrayNamespace"
 _NOT_AN_ARRAY_MSG = (
     "Expected a real number or an array implementing the Python array API standard "
     "(for example numpy >= 2, JAX or CuPy), got {type_name}. Lists and tuples are not "
-    "supported; convert them first, for example with numpy.asarray(...). PyTorch, Dask "
-    "and numpy < 2 arrays are supported when array-api-compat is installed: "
-    "pip install 'SecondaryCoolantProps[array-api]'"
+    "supported; convert them first, for example with numpy.asarray(...)."
 )
 
 
@@ -66,16 +62,6 @@ def namespace(value: Any) -> ModuleType:
     """
     if hasattr(value, "__array_namespace__"):
         return value.__array_namespace__()
-    if value is not None and not isinstance(value, (str, bytes, list, tuple, dict)):
-        try:
-            from array_api_compat import array_namespace  # noqa: PLC0415 - optional dependency
-        except ImportError:
-            pass
-        else:
-            try:
-                return array_namespace(value)
-            except TypeError:
-                pass
     raise TypeError(_NOT_AN_ARRAY_MSG.format(type_name=type(value).__name__))
 
 

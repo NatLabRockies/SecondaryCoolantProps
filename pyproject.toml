@@ -29,11 +29,6 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 
-[project.optional-dependencies]
-# Array inputs need no extra dependency for libraries that implement the Python array API
-# standard (numpy >= 2, JAX, CuPy, ...).  This extra adds support for PyTorch, Dask and numpy < 2.
-array-api = ["array-api-compat>=1.11"]
-
 [project.scripts]
 scprop = "scp.cli:cli"
 

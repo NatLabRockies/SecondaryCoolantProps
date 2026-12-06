@@ -84,9 +84,8 @@ looping over scalars or using ``numpy.vectorize``.
 
 Notes:
 
-* **Other libraries.**  PyTorch, Dask and numpy < 2 arrays do not implement the
-  standard directly.  They are supported when the optional ``array-api-compat``
-  package is installed (``pip install "SecondaryCoolantProps[array-api]"``).
+* **Other libraries.**  Arrays from libraries that do not implement the standard,
+  such as numpy < 2, are not supported.
 * **Lists and tuples** are not accepted, since they do not say which array library to
   use.  Convert them first, for example with ``numpy.asarray(...)``.
 * **dtype.**  Floating arrays keep their dtype, so ``float32`` inputs give ``float32``

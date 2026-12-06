@@ -195,27 +195,6 @@ def test_bool_arrays_are_rejected(np: Any) -> None:
         get_fluid("water").density(np.asarray([True, False]))
 
 
-def test_array_api_compat_fallback(monkeypatch, np: Any) -> None:
-    # An array type without __array_namespace__ (as for PyTorch) is resolved through
-    # array-api-compat when it is installed.
-    class NoNamespace:
-        pass
-
-    fake_compat = types.ModuleType("array_api_compat")
-
-    def array_namespace(value: Any) -> Any:
-        if isinstance(value, NoNamespace):
-            return np
-        raise TypeError
-
-    fake_compat.array_namespace = array_namespace  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "array_api_compat", fake_compat)
-
-    assert namespace(NoNamespace()) is np
-    with pytest.raises(TypeError, match="array API standard"):
-        namespace(object())
-
-
 def test_scalar_usage_does_not_import_any_array_library() -> None:
     code = (
         "import sys\n"
@@ -223,7 +202,7 @@ def test_scalar_usage_does_not_import_any_array_library() -> None:
         "for name in ('water', 'propylene_glycol'):\n"
         "    fluid = get_fluid(name)\n"
         "    fluid.density(20.0); fluid.viscosity(20.0); fluid.prandtl(20.0); fluid.freeze_point(0.0)\n"
-        "imported = {'numpy', 'array_api_compat', 'array_api_strict', 'jax'} & set(sys.modules)\n"
+        "imported = {'numpy', 'array_api_strict', 'jax'} & set(sys.modules)\n"
         "assert not imported, imported\n"
     )
     subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603

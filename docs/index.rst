@@ -33,12 +33,7 @@ Install the latest release from `PyPI`_ into an existing Python environment:
 
 Property methods also accept arrays from any library that implements the
 `Python array API standard <https://data-apis.org/array-api/latest/>`_, such as
-numpy >= 2, JAX or CuPy, with no extra dependencies.  For PyTorch, Dask or
-numpy < 2 arrays, install the optional ``array-api`` extra:
-
-.. code-block:: console
-
-   pip install "SecondaryCoolantProps[array-api]"
+numpy >= 2, JAX or CuPy, with no extra dependencies.
 
 Documentation
 -------------
