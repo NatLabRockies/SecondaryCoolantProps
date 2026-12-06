@@ -1,4 +1,12 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+from scp._numeric import as_input, full_like, piecewise
 from scp.base_fluid import BaseFluid
+
+if TYPE_CHECKING:
+    from scp._numeric import FloatOrArray
 
 
 class Water(BaseFluid):
@@ -17,11 +25,11 @@ class Water(BaseFluid):
         """
         return "Water"
 
-    def viscosity(self, temp: float) -> float:
+    def viscosity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the viscosity of water.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: The dynamic viscosity of water in [Pa-s]
         """
 
@@ -41,21 +49,26 @@ class Water(BaseFluid):
         am12 = 2.1249e-05
         am13 = -2.69575e-08
 
-        if temp < 20:
-            exponent = am0 + am1 / (am2 + (temp - 20) * (am3 + am4 * (temp - 20)))
+        def below_20(t):
+            exponent = am0 + am1 / (am2 + (t - 20) * (am3 + am4 * (t - 20)))
             return (10**exponent) * 0.1
-        if temp > 100:
-            return (am10 + temp * am11 + (temp**2) * am12 + (temp**3) * am13) * 0.001
-        return (am5 * 10 ** ((temp - 20) * (am6 + (temp - 20) * am7) / (temp + am8))) * 0.001
 
-    def specific_heat(self, temp: float) -> float:
+        def above_100(t):
+            return (am10 + t * am11 + (t**2) * am12 + (t**3) * am13) * 0.001
+
+        def from_20_to_100(t):
+            return (am5 * 10 ** ((t - 20) * (am6 + (t - 20) * am7) / (t + am8))) * 0.001
+
+        return piecewise(temp, [temp < 20, temp > 100], [below_20, above_100, from_20_to_100])
+
+    def specific_heat(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the fluid specific heat.
 
         Specific heat of water at 1 atmosphere, 0 to 100 C.  Equation from linear least-squares
         regression of data from CRC Handbook (op.cit.) page D-174
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Specific heat, in [J/kg-K]
         """
 
@@ -69,22 +82,24 @@ class Water(BaseFluid):
 
         return (acp0 + temp * acp1 + (temp**2) * acp2 + (temp**3) * acp3 + (temp**4) * acp4) * 1000
 
-    def freeze_point(self, _=None) -> float:
+    def freeze_point(self, x: FloatOrArray | None = None) -> FloatOrArray:
         """
         Returns the freezing point temperature of water
 
-        @param _: Unused variable
+        @param x: Unused concentration argument; if an array is given, the result has the same shape
         @return Freezing point temperature, in Celsius
         """
-        return 0.0
+        if x is None:
+            return 0.0
+        return full_like(as_input(x), 0.0)
 
-    def conductivity(self, temp: float) -> float:
+    def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the fluid thermal conductivity for this derived fluid.
 
         Thermal conductivity equation from linear least-squares fit to data in CRC Handbook (op.cit.), page E-11
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Thermal conductivity, in [W/m-K]
         """
 
@@ -98,13 +113,13 @@ class Water(BaseFluid):
 
         return ak0 + temp * ak1 + (temp**2) * ak2 + (temp**3) * ak3 + (temp**4) * ak4
 
-    def density(self, temp: float) -> float:
+    def density(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the fluid density for this derived fluid.
 
         Density eq. for water at 1 atm., from CRC Handbook of Chem. & Phys., 61st Edition (1980-1981), p. F-6.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Density, in [kg/m3]
         """
 

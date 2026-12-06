@@ -25,6 +25,8 @@ When a release is tagged, a GitHub Action workflow will create a Python wheel an
 
 To install into an existing Python environment, execute `pip install SecondaryCoolantProps`
 
+To evaluate properties on numpy arrays, install the optional numpy extra: `pip install "SecondaryCoolantProps[numpy]"`
+
 Project page: https://pypi.org/project/SecondaryCoolantProps/
 
 ## Development

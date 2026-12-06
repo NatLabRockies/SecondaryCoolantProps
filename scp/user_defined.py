@@ -1,12 +1,17 @@
+from __future__ import annotations
+
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias
 
-from scp._numeric import is_float
+from scp._numeric import as_input, full_like, is_float, numpy
 from scp.base_fluid import BaseFluid
 
-TemperatureProperty: TypeAlias = float | Callable[[float], float]
-FreezingPointProperty: TypeAlias = float | Callable[[float | None], float]
+if TYPE_CHECKING:
+    from scp._numeric import FloatArray, FloatOrArray
+
+TemperatureProperty: TypeAlias = float | Callable[[Any], Any]
+FreezingPointProperty: TypeAlias = float | Callable[[Any], Any]
 
 
 @dataclass(frozen=True)
@@ -43,6 +48,28 @@ def _validate_property_value(prop_name: str, prop_value: object) -> None:
     raise TypeError(msg)
 
 
+def _call_on_array(func: Callable[[Any], Any], values: FloatArray) -> FloatArray:
+    """
+    Evaluate a user-supplied property function on an array.
+
+    The array is passed to the function directly first.  If the function is not
+    array-aware (it raises, or returns a result of the wrong shape), it is instead
+    evaluated element by element.
+
+    @param func: User-defined property function
+    @param values: Input values
+    @return: Float array with the same shape as ``values``
+    """
+    np = numpy()
+    try:
+        result = np.asarray(func(values), dtype=float)
+    except (TypeError, ValueError):
+        result = None
+    if result is not None and result.shape == values.shape:
+        return result
+    return np.vectorize(lambda v: float(func(float(v))), otypes=[float])(values)
+
+
 class UserDefinedFluid(BaseFluid):
     """
     A fluid whose core properties are provided by the user.
@@ -50,6 +77,10 @@ class UserDefinedFluid(BaseFluid):
     Each temperature-dependent property may be supplied as either a constant
     value or a callable that accepts temperature in Celsius and returns the
     property value in the same units used by :class:`scp.base_fluid.BaseFluid`.
+
+    When a property method is called with an array, callables are first passed the
+    whole array.  Callables that do not support arrays are evaluated element by
+    element instead, which gives the same result but more slowly.
     """
 
     def __init__(
@@ -82,62 +113,70 @@ class UserDefinedFluid(BaseFluid):
         """
         return self._fluid_name
 
-    def _evaluate_temperature_property(self, prop: TemperatureProperty, temp: float) -> float:
+    def _evaluate_temperature_property(self, prop: TemperatureProperty, temp: FloatOrArray) -> FloatOrArray:
         """
         Evaluate a constant or callable temperature-dependent property.
 
         @param prop: Property value or function
-        @param temp: Fluid temperature in Celsius
-        @return: Evaluated property value
+        @param temp: Fluid temperature(s) in Celsius; a scalar or array
+        @return: Evaluated property value(s)
         """
         temp = self._check_temperature(temp)
-        if callable(prop):
+        if not callable(prop):
+            return full_like(temp, float(prop))
+        if isinstance(temp, float):
             return float(prop(temp))
-        return float(prop)
+        return _call_on_array(prop, temp)
 
-    def viscosity(self, temp: float) -> float:
+    def viscosity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the user-defined dynamic viscosity.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Dynamic viscosity in [Pa-s]
         """
         return self._evaluate_temperature_property(self._properties.viscosity, temp)
 
-    def specific_heat(self, temp: float) -> float:
+    def specific_heat(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the user-defined specific heat.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Specific heat in [J/kg-K]
         """
         return self._evaluate_temperature_property(self._properties.specific_heat, temp)
 
-    def density(self, temp: float) -> float:
+    def density(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the user-defined density.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Density in [kg/m3]
         """
         return self._evaluate_temperature_property(self._properties.density, temp)
 
-    def conductivity(self, temp: float) -> float:
+    def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the user-defined thermal conductivity.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Thermal conductivity in [W/m-K]
         """
         return self._evaluate_temperature_property(self._properties.conductivity, temp)
 
-    def freeze_point(self, x: float | None = None) -> float:
+    def freeze_point(self, x: FloatOrArray | None = None) -> FloatOrArray:
         """
         Returns the user-defined freezing point.
 
-        @param x: Optional concentration fraction
-        @return: Freezing point temperature in Celsius
+        @param x: Optional concentration fraction(s); a scalar or array
+        @return: Freezing point temperature(s) in Celsius
         """
-        if callable(self._properties.freeze_point):
-            return float(self._properties.freeze_point(x))
-        return float(self._properties.freeze_point)
+        prop = self._properties.freeze_point
+        if x is None:
+            return float(prop(None)) if callable(prop) else float(prop)
+        x = as_input(x)
+        if not callable(prop):
+            return full_like(x, float(prop))
+        if isinstance(x, float):
+            return float(prop(x))
+        return _call_on_array(prop, x)

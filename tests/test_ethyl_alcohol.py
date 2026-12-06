@@ -27,6 +27,7 @@ def ea(request) -> EthylAlcohol:
     indirect=("ea",),
 )
 def test_properties(
+    wrap,
     ea: EthylAlcohol,
     temp_c: float,
     viscosity: float,
@@ -35,10 +36,10 @@ def test_properties(
     conductivity: float,
 ) -> None:
     # Error tolerance: 0.1%
-    assert ea.viscosity(temp_c) == pytest.approx(viscosity, rel=0.001)
-    assert ea.density(temp_c) == pytest.approx(density, rel=0.001)
-    assert ea.specific_heat(temp_c) == pytest.approx(specific_heat, rel=0.001)
-    assert ea.conductivity(temp_c) == pytest.approx(conductivity, rel=0.001)
+    assert ea.viscosity(wrap(temp_c)) == pytest.approx(viscosity, rel=0.001)
+    assert ea.density(wrap(temp_c)) == pytest.approx(density, rel=0.001)
+    assert ea.specific_heat(wrap(temp_c)) == pytest.approx(specific_heat, rel=0.001)
+    assert ea.conductivity(wrap(temp_c)) == pytest.approx(conductivity, rel=0.001)
 
 
 @pytest.mark.parametrize(
@@ -52,16 +53,16 @@ def test_properties(
         (0.6, -44.91),
     ],
 )
-def test_freeze_point(ea: float, freeze_point: float) -> None:
+def test_freeze_point(wrap, ea: float, freeze_point: float) -> None:
     # Error tolerance: 0.01C
-    assert EthylAlcohol(ea).freeze_point(ea) == pytest.approx(freeze_point, abs=0.01)
+    assert EthylAlcohol(ea).freeze_point(wrap(ea)) == pytest.approx(freeze_point, abs=0.01)
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
-def test_out_of_range_temps() -> None:
+def test_out_of_range_temps(wrap) -> None:
     ea = EthylAlcohol(0.4)
-    assert ea.density(-50) == pytest.approx(ea.density(ea.t_min), abs=0.01)
-    assert ea.density(150) == pytest.approx(ea.density(ea.t_max), abs=0.01)
+    assert ea.density(wrap(-50)) == pytest.approx(ea.density(ea.t_min), abs=0.01)
+    assert ea.density(wrap(150)) == pytest.approx(ea.density(ea.t_max), abs=0.01)
 
 
 def test_integer_concentration_is_accepted() -> None:

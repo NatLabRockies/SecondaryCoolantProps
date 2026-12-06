@@ -27,6 +27,7 @@ def pg(request) -> PropyleneGlycol:
     indirect=("pg",),
 )
 def test_properties(
+    wrap,
     pg: PropyleneGlycol,
     temp_c: float,
     viscosity: float,
@@ -35,10 +36,10 @@ def test_properties(
     conductivity: float,
 ) -> None:
     # Error tolerance: 0.1%
-    assert pg.viscosity(temp_c) == pytest.approx(viscosity, rel=0.001)
-    assert pg.density(temp_c) == pytest.approx(density, rel=0.001)
-    assert pg.specific_heat(temp_c) == pytest.approx(specific_heat, rel=0.001)
-    assert pg.conductivity(temp_c) == pytest.approx(conductivity, rel=0.001)
+    assert pg.viscosity(wrap(temp_c)) == pytest.approx(viscosity, rel=0.001)
+    assert pg.density(wrap(temp_c)) == pytest.approx(density, rel=0.001)
+    assert pg.specific_heat(wrap(temp_c)) == pytest.approx(specific_heat, rel=0.001)
+    assert pg.conductivity(wrap(temp_c)) == pytest.approx(conductivity, rel=0.001)
 
 
 @pytest.mark.parametrize(
@@ -52,9 +53,9 @@ def test_properties(
         (0.6, -50.003),
     ],
 )
-def test_freeze_point(pg: float, freeze_point: float) -> None:
+def test_freeze_point(wrap, pg: float, freeze_point: float) -> None:
     # Error tolerance: 0.01C
-    assert PropyleneGlycol(pg).freeze_point(pg) == pytest.approx(freeze_point, abs=0.01)
+    assert PropyleneGlycol(pg).freeze_point(wrap(pg)) == pytest.approx(freeze_point, abs=0.01)
 
 
 def test_integer_concentration_is_supported() -> None:
@@ -65,10 +66,10 @@ def test_integer_concentration_is_supported() -> None:
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
-def test_out_of_range_temps() -> None:
+def test_out_of_range_temps(wrap) -> None:
     pg = PropyleneGlycol(0.4)
-    assert pg.density(-50) == pytest.approx(pg.density(pg.t_min), abs=0.01)
-    assert pg.density(150) == pytest.approx(pg.density(pg.t_max), abs=0.01)
+    assert pg.density(wrap(-50)) == pytest.approx(pg.density(pg.t_min), abs=0.01)
+    assert pg.density(wrap(150)) == pytest.approx(pg.density(pg.t_max), abs=0.01)
 
 
 def test_missing_base_values_raise_errors() -> None:

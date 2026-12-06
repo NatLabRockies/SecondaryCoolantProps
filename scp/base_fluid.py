@@ -1,8 +1,14 @@
+from __future__ import annotations
+
 import warnings
 from abc import ABC, abstractmethod
 from math import isfinite
+from typing import TYPE_CHECKING
 
-from scp._numeric import is_float
+from scp._numeric import as_input, clip_array, is_float
+
+if TYPE_CHECKING:
+    from scp._numeric import FloatOrArray
 
 
 class BaseFluid(ABC):
@@ -78,13 +84,23 @@ class BaseFluid(ABC):
         self.x = self._check_concentration(x)
         self.x_pct = self.x * 100
 
-    def _check_concentration(self, x: float) -> float:
+    def _check_concentration(self, x: FloatOrArray) -> FloatOrArray:
         """
         An internal worker function that checks the given concentration against limits
 
-        @param x: The concentration to check, in percent
-        @return: A validated concentration value, in percent
+        @param x: The concentration fraction(s) to check, ranging from 0 to 1
+        @return: Validated concentration value(s), clamped to [x_min, x_max]
         """
+
+        x = as_input(x)
+        if not isinstance(x, float):
+            clipped, n_out = clip_array(x, self.x_min, self.x_max)
+            if n_out:
+                msg = f'Fluid "{self.fluid_name}", {n_out} of {x.size} concentration values outside '
+                msg += f"[{self.x_min:0.2f}, {self.x_max:0.2f}].\n"
+                msg += "Resetting those values to the nearest limit."
+                warnings.warn(msg)
+            return clipped
 
         if x < self.x_min:
             msg = f'Fluid "{self.fluid_name}", concentration must be greater than {self.x_min:0.2f}.\n'
@@ -119,13 +135,23 @@ class BaseFluid(ABC):
         self.t_min = t_min
         self.t_max = t_max
 
-    def _check_temperature(self, temp: float) -> float:
+    def _check_temperature(self, temp: FloatOrArray) -> FloatOrArray:
         """
         An internal worker function that checks the given temperature against limits
 
-        @param temp: The temperature to check, in degrees Celsius
-        @return: A validated temperature value, in degrees Celsius
+        @param temp: The temperature(s) to check, in degrees Celsius
+        @return: Validated temperature value(s), clamped to [t_min, t_max], in degrees Celsius
         """
+
+        temp = as_input(temp)
+        if not isinstance(temp, float):
+            clipped, n_out = clip_array(temp, self.t_min, self.t_max)
+            if n_out:
+                msg = f'Fluid "{self.fluid_name}", {n_out} of {temp.size} temperature values outside '
+                msg += f"[{self.t_min:0.1f}, {self.t_max:0.1f}].\n"
+                msg += "Resetting those values to the nearest limit."
+                warnings.warn(msg)
+            return clipped
 
         if temp < self.t_min:
             msg = f'Fluid "{self.fluid_name}", temperature must be greater than {self.t_min:0.1f}.\n'
@@ -141,7 +167,7 @@ class BaseFluid(ABC):
             return temp
 
     @abstractmethod
-    def freeze_point(self, x: float) -> float:
+    def freeze_point(self, x: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override the freezing
         point of that fluid
@@ -155,12 +181,12 @@ class BaseFluid(ABC):
         return "C"
 
     @abstractmethod
-    def viscosity(self, temp: float) -> float:
+    def viscosity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override to return the dynamic
         viscosity of that fluid.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the dynamic viscosity in [Pa-s]
         """
 
@@ -168,22 +194,22 @@ class BaseFluid(ABC):
     def viscosity_units() -> str:
         return "Pa-s"
 
-    def mu(self, temp: float) -> float:
+    def mu(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the dynamic viscosity by the common letter 'mu'
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the dynamic viscosity -- which one is mu in [Pa-s]
         """
         return self.viscosity(temp)
 
     @abstractmethod
-    def specific_heat(self, temp: float) -> float:
+    def specific_heat(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override to return the specific heat
         of that fluid.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the specific heat in [J/kg-K]
         """
 
@@ -191,22 +217,22 @@ class BaseFluid(ABC):
     def specific_heat_units() -> str:
         return "J/kg-K"
 
-    def cp(self, temp: float) -> float:
+    def cp(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the specific heat by the common shorthand 'cp'
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the specific heat in [J/kg-K]
         """
         return self.specific_heat(temp)
 
     @abstractmethod
-    def density(self, temp: float) -> float:
+    def density(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override to return the density
         of that fluid.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the density in [kg/m3]
         """
 
@@ -214,22 +240,22 @@ class BaseFluid(ABC):
     def density_units() -> str:
         return "kg/m3"
 
-    def rho(self, temp: float) -> float:
+    def rho(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the density by the common shorthand 'rho'
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the density, in [kg/m3]
         """
         return self.density(temp)
 
     @abstractmethod
-    def conductivity(self, temp: float) -> float:
+    def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override to return the thermal
         conductivity of that fluid.
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the thermal conductivity in [W/m-K]
         """
 
@@ -237,55 +263,57 @@ class BaseFluid(ABC):
     def conductivity_units() -> str:
         return "W/m-K"
 
-    def k(self, temp: float) -> float:
+    def k(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the thermal conductivity by the common shorthand 'k'
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the thermal conductivity, in [W/m-K]
         """
         return self.conductivity(temp)
 
-    def prandtl(self, temp: float) -> float:
+    def prandtl(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the Prandtl number for this fluid
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the dimensionless Prandtl number
         """
+        temp = self._check_temperature(temp)
         return self.cp(temp) * self.mu(temp) / self.k(temp)
 
     @staticmethod
     def prandtl_units() -> str:
         return "-"
 
-    def pr(self, temp: float = 0.0) -> float:
+    def pr(self, temp: FloatOrArray = 0.0) -> FloatOrArray:
         """
         Convenience function for returning the Prandtl number by the common shorthand 'pr'
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the dimensionless Prandtl number
         """
         return self.prandtl(temp)
 
-    def thermal_diffusivity(self, temp: float) -> float:
+    def thermal_diffusivity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the thermal diffusivity for this fluid
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the thermal diffusivity in [m2/s]
         """
+        temp = self._check_temperature(temp)
         return self.k(temp) / (self.rho(temp) * self.cp(temp))
 
     @staticmethod
     def thermal_diffusivity_units() -> str:
         return "m2/s"
 
-    def alpha(self, temp: float) -> float:
+    def alpha(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the thermal diffusivity by the common shorthand 'alpha'
 
-        @param temp: Fluid temperature, in degrees Celsius
+        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the thermal diffusivity in [m2/s]
         """
         return self.thermal_diffusivity(temp)

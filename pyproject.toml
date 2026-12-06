@@ -29,6 +29,9 @@ classifiers = [
     "Topic :: Scientific/Engineering",
 ]
 
+[project.optional-dependencies]
+numpy = ["numpy>=1.24"]
+
 [project.scripts]
 scprop = "scp.cli:cli"
 
@@ -39,6 +42,7 @@ Releases = "https://github.com/NatLabRockies/SecondaryCoolantProps/releases"
 
 [dependency-groups]
 dev = [
+    "numpy>=1.24",
     "pre-commit>=4",
     "pytest>=9",
     "pytest-cov>=7",

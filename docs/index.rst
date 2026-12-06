@@ -31,6 +31,13 @@ Install the latest release from `PyPI`_ into an existing Python environment:
 
    pip install SecondaryCoolantProps
 
+Property methods also accept numpy arrays. That requires the optional
+``numpy`` extra, which keeps the base package free of heavy dependencies:
+
+.. code-block:: console
+
+   pip install "SecondaryCoolantProps[numpy]"
+
 Documentation
 -------------
 

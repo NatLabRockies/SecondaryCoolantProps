@@ -16,7 +16,7 @@ def make_user_defined_fluid(**kwargs) -> UserDefinedFluid:
     return UserDefinedFluid(properties, **kwargs)
 
 
-def test_user_defined_fluid_accepts_constant_properties() -> None:
+def test_user_defined_fluid_accepts_constant_properties(wrap) -> None:
     fluid = make_user_defined_fluid(
         name="TestFluid",
         t_min=-20.0,
@@ -24,22 +24,23 @@ def test_user_defined_fluid_accepts_constant_properties() -> None:
     )
 
     assert fluid.fluid_name == "TestFluid"
-    assert fluid.viscosity(20.0) == pytest.approx(0.002)
-    assert fluid.specific_heat(20.0) == pytest.approx(3200.0)
-    assert fluid.density(20.0) == pytest.approx(1050.0)
-    assert fluid.conductivity(20.0) == pytest.approx(0.42)
+    assert fluid.viscosity(wrap(20.0)) == pytest.approx(0.002)
+    assert fluid.specific_heat(wrap(20.0)) == pytest.approx(3200.0)
+    assert fluid.density(wrap(20.0)) == pytest.approx(1050.0)
+    assert fluid.conductivity(wrap(20.0)) == pytest.approx(0.42)
     assert fluid.freeze_point() == pytest.approx(-12.0)
-    assert fluid.mu(20.0) == pytest.approx(0.002)
-    assert fluid.cp(20.0) == pytest.approx(3200.0)
-    assert fluid.rho(20.0) == pytest.approx(1050.0)
-    assert fluid.k(20.0) == pytest.approx(0.42)
-    assert fluid.prandtl(20.0) == pytest.approx(15.238095238)
-    assert fluid.pr(20.0) == pytest.approx(15.238095238)
-    assert fluid.thermal_diffusivity(20.0) == pytest.approx(1.25e-7)
-    assert fluid.alpha(20.0) == pytest.approx(1.25e-7)
+    assert fluid.freeze_point(wrap(0.3)) == pytest.approx(-12.0)
+    assert fluid.mu(wrap(20.0)) == pytest.approx(0.002)
+    assert fluid.cp(wrap(20.0)) == pytest.approx(3200.0)
+    assert fluid.rho(wrap(20.0)) == pytest.approx(1050.0)
+    assert fluid.k(wrap(20.0)) == pytest.approx(0.42)
+    assert fluid.prandtl(wrap(20.0)) == pytest.approx(15.238095238)
+    assert fluid.pr(wrap(20.0)) == pytest.approx(15.238095238)
+    assert fluid.thermal_diffusivity(wrap(20.0)) == pytest.approx(1.25e-7)
+    assert fluid.alpha(wrap(20.0)) == pytest.approx(1.25e-7)
 
 
-def test_user_defined_fluid_accepts_callable_properties() -> None:
+def test_user_defined_fluid_accepts_callable_properties(wrap) -> None:
     fluid = UserDefinedFluid(
         UserDefinedProperties(
             viscosity=lambda temp: 0.003 - 1.0e-5 * temp,
@@ -50,11 +51,11 @@ def test_user_defined_fluid_accepts_callable_properties() -> None:
         ),
     )
 
-    assert fluid.viscosity(10.0) == pytest.approx(0.0029)
-    assert fluid.specific_heat(10.0) == pytest.approx(3020.0)
-    assert fluid.density(10.0) == pytest.approx(995.0)
-    assert fluid.conductivity(10.0) == pytest.approx(0.31)
-    assert fluid.freeze_point(0.4) == pytest.approx(-12.0)
+    assert fluid.viscosity(wrap(10.0)) == pytest.approx(0.0029)
+    assert fluid.specific_heat(wrap(10.0)) == pytest.approx(3020.0)
+    assert fluid.density(wrap(10.0)) == pytest.approx(995.0)
+    assert fluid.conductivity(wrap(10.0)) == pytest.approx(0.31)
+    assert fluid.freeze_point(wrap(0.4)) == pytest.approx(-12.0)
 
 
 def test_user_defined_properties_reject_invalid_values() -> None:
@@ -77,7 +78,7 @@ def test_user_defined_properties_reject_invalid_values() -> None:
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
-def test_user_defined_fluid_checks_temperature_limits() -> None:
+def test_user_defined_fluid_checks_temperature_limits(wrap) -> None:
     fluid = make_user_defined_fluid(
         viscosity=lambda temp: temp,
         specific_heat=1.0,
@@ -87,8 +88,8 @@ def test_user_defined_fluid_checks_temperature_limits() -> None:
         t_max=10.0,
     )
 
-    assert fluid.viscosity(-10.0) == pytest.approx(0.0)
-    assert fluid.viscosity(20.0) == pytest.approx(10.0)
+    assert fluid.viscosity(wrap(-10.0)) == pytest.approx(0.0)
+    assert fluid.viscosity(wrap(20.0)) == pytest.approx(10.0)
 
 
 def test_user_defined_fluid_rejects_invalid_temperature_limits() -> None:
@@ -127,3 +128,15 @@ def test_user_defined_fluid_checks_concentration_limits() -> None:
 
     with pytest.warns(UserWarning, match="concentration must be less"):
         assert fluid._check_concentration(0.9) == pytest.approx(0.8)
+
+
+def test_user_defined_fluid_checks_concentration_limits_on_arrays() -> None:
+    np = pytest.importorskip("numpy")
+    fluid = make_user_defined_fluid()
+    fluid._set_concentration_limits(0.5, 0.2, 0.8)
+
+    with pytest.warns(UserWarning, match="2 of 3 concentration values outside") as record:
+        checked = fluid._check_concentration(np.array([0.1, 0.5, 0.9]))
+
+    assert len(record) == 1
+    np.testing.assert_allclose(checked, [0.2, 0.5, 0.8])

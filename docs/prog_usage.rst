@@ -58,3 +58,38 @@ accept temperature in Celsius::
     )
 
     viscosity = custom_fluid.viscosity(20.0)
+
+Array inputs
+------------
+
+With the optional ``numpy`` extra installed (``pip install "SecondaryCoolantProps[numpy]"``),
+every property method also accepts arrays.  Scalars still return Python floats; numpy
+arrays, lists, and tuples return a float ``numpy.ndarray`` with the same shape as the
+input::
+
+    import numpy as np
+    from scp import get_fluid
+
+    pg = get_fluid("propylene_glycol", concentration=0.25)
+
+    temps = np.linspace(0.0, 35.0, 8)
+    cp = pg.specific_heat(temps)       # ndarray, shape (8,)
+    mu = pg.viscosity(temps.reshape(2, 4))  # ndarray, shape (2, 4)
+
+    freeze = pg.freeze_point(np.array([0.2, 0.3, 0.4]))  # arrays of concentrations work too
+
+Array inputs are evaluated in a single vectorized call, which is much faster than
+looping over scalars or using ``numpy.vectorize``.
+
+Values outside the fluid's valid range are clamped to the nearest limit, as with
+scalar inputs.  For arrays a single ``UserWarning`` is issued per call, reporting
+how many values were clamped, rather than one warning per element.
+
+For user-defined fluids, callable properties receive the whole array.  Callables
+that do not support arrays (for example, ones that use ``math.exp`` or ``if``
+statements on the temperature) are detected automatically and evaluated one element
+at a time instead, which gives the same result more slowly.
+
+numpy is imported only when an array is first passed in.  Without numpy installed,
+scalar usage works as before and passing an array raises a ``TypeError`` explaining
+how to install the extra.
