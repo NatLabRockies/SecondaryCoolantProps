@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from scp._numeric import exp
+from scp._numeric import FloatT, exp
 from scp.base_fluid import BaseFluid
 
 if TYPE_CHECKING:
@@ -109,7 +109,7 @@ class BaseMelinder(BaseFluid):
         self.x_base: float | None = None
         self.t_base: float | None = None
 
-    def _f_prop_t_freeze(self, c_arr: tuple, x: FloatOrArray) -> FloatOrArray:
+    def _f_prop_t_freeze(self, c_arr: tuple, x: FloatT) -> FloatT:
         """
         General worker function to evaluate fluid properties as
         a function of concentration.
@@ -137,9 +137,9 @@ class BaseMelinder(BaseFluid):
         for i, j in BaseMelinder._ij_pairs:
             f_ret += c_arr[i][j] * x_xm[i] * y_ym[j]
 
-        return f_ret
+        return cast("FloatT", f_ret)
 
-    def _f_prop(self, c_arr: tuple, temp: FloatOrArray) -> FloatOrArray:
+    def _f_prop(self, c_arr: tuple, temp: FloatT) -> FloatT:
         """
         General worker function to evaluate fluid properties as
         a function of concentration and temperature.
@@ -167,9 +167,9 @@ class BaseMelinder(BaseFluid):
         for i, j in BaseMelinder._ij_pairs:
             f_ret += c_arr[i][j] * x_xm[i] * y_ym[j]
 
-        return f_ret
+        return cast("FloatT", f_ret)
 
-    def viscosity(self, temp: FloatOrArray) -> FloatOrArray:
+    def viscosity(self, temp: FloatT) -> FloatT:
         """
         Calculate the dynamic viscosity of the mixture
 
@@ -179,7 +179,7 @@ class BaseMelinder(BaseFluid):
 
         return exp(self._f_prop(self.coefficient_viscosity(), temp)) / 1000.0
 
-    def specific_heat(self, temp: FloatOrArray) -> FloatOrArray:
+    def specific_heat(self, temp: FloatT) -> FloatT:
         """
         Calculates the specific heat of the mixture
 
@@ -189,7 +189,7 @@ class BaseMelinder(BaseFluid):
 
         return self._f_prop(self.coefficient_specific_heat(), temp)
 
-    def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
+    def conductivity(self, temp: FloatT) -> FloatT:
         """
         Calculates the thermal conductivity of the mixture
 
@@ -199,7 +199,7 @@ class BaseMelinder(BaseFluid):
 
         return self._f_prop(self.coefficient_conductivity(), temp)
 
-    def density(self, temp: FloatOrArray) -> FloatOrArray:
+    def density(self, temp: FloatT) -> FloatT:
         """
         Calculates the density of the mixture
 
@@ -209,7 +209,7 @@ class BaseMelinder(BaseFluid):
 
         return self._f_prop(self.coefficient_density(), temp)
 
-    def freeze_point(self, x: FloatOrArray) -> FloatOrArray:
+    def freeze_point(self, x: FloatT) -> FloatT:
         """
         Calculate the freezing point temperature of the mixture
 

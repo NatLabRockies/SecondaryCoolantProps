@@ -1,12 +1,41 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast, overload
 
-from scp._numeric import as_input, full_like, piecewise
+from scp._numeric import FloatT, as_input, full_like, numpy
 from scp.base_fluid import BaseFluid
 
 if TYPE_CHECKING:
     from scp._numeric import FloatOrArray
+
+
+# Viscosity correlation coefficients and branches, shared by the scalar and array paths
+_AM0 = -3.30233
+_AM1 = 1301
+_AM2 = 998.333
+_AM3 = 8.1855
+_AM4 = 0.00585
+_AM5 = 1.002
+_AM6 = -1.3272
+_AM7 = -0.001053
+_AM8 = 105
+_AM10 = 0.68714
+_AM11 = -0.0059231
+_AM12 = 2.1249e-05
+_AM13 = -2.69575e-08
+
+
+def _viscosity_below_20(t):
+    exponent = _AM0 + _AM1 / (_AM2 + (t - 20) * (_AM3 + _AM4 * (t - 20)))
+    return (10**exponent) * 0.1
+
+
+def _viscosity_above_100(t):
+    return (_AM10 + t * _AM11 + (t**2) * _AM12 + (t**3) * _AM13) * 0.001
+
+
+def _viscosity_20_to_100(t):
+    return (_AM5 * 10 ** ((t - 20) * (_AM6 + (t - 20) * _AM7) / (t + _AM8))) * 0.001
 
 
 class Water(BaseFluid):
@@ -25,7 +54,7 @@ class Water(BaseFluid):
         """
         return "Water"
 
-    def viscosity(self, temp: FloatOrArray) -> FloatOrArray:
+    def viscosity(self, temp: FloatT) -> FloatT:
         """
         Returns the viscosity of water.
 
@@ -35,33 +64,23 @@ class Water(BaseFluid):
 
         temp = self._check_temperature(temp)
 
-        am0 = -3.30233
-        am1 = 1301
-        am2 = 998.333
-        am3 = 8.1855
-        am4 = 0.00585
-        am5 = 1.002
-        am6 = -1.3272
-        am7 = -0.001053
-        am8 = 105
-        am10 = 0.68714
-        am11 = -0.0059231
-        am12 = 2.1249e-05
-        am13 = -2.69575e-08
+        if isinstance(temp, float):
+            if temp < 20:
+                return cast("FloatT", _viscosity_below_20(temp))
+            if temp > 100:
+                return cast("FloatT", _viscosity_above_100(temp))
+            return cast("FloatT", _viscosity_20_to_100(temp))
 
-        def below_20(t):
-            exponent = am0 + am1 / (am2 + (t - 20) * (am3 + am4 * (t - 20)))
-            return (10**exponent) * 0.1
+        return cast(
+            "FloatT",
+            numpy().piecewise(
+                temp,
+                [temp < 20, temp > 100],
+                [_viscosity_below_20, _viscosity_above_100, _viscosity_20_to_100],
+            ),
+        )
 
-        def above_100(t):
-            return (am10 + t * am11 + (t**2) * am12 + (t**3) * am13) * 0.001
-
-        def from_20_to_100(t):
-            return (am5 * 10 ** ((t - 20) * (am6 + (t - 20) * am7) / (t + am8))) * 0.001
-
-        return piecewise(temp, [temp < 20, temp > 100], [below_20, above_100, from_20_to_100])
-
-    def specific_heat(self, temp: FloatOrArray) -> FloatOrArray:
+    def specific_heat(self, temp: FloatT) -> FloatT:
         """
         Returns the fluid specific heat.
 
@@ -82,6 +101,12 @@ class Water(BaseFluid):
 
         return (acp0 + temp * acp1 + (temp**2) * acp2 + (temp**3) * acp3 + (temp**4) * acp4) * 1000
 
+    @overload
+    def freeze_point(self, x: None = None) -> float: ...
+
+    @overload
+    def freeze_point(self, x: FloatT) -> FloatT: ...
+
     def freeze_point(self, x: FloatOrArray | None = None) -> FloatOrArray:
         """
         Returns the freezing point temperature of water
@@ -89,11 +114,12 @@ class Water(BaseFluid):
         @param x: Unused concentration argument; if an array is given, the result has the same shape
         @return Freezing point temperature, in Celsius
         """
-        if x is None:
+        value = 0.0 if x is None else as_input(x)
+        if isinstance(value, float):
             return 0.0
-        return full_like(as_input(x), 0.0)
+        return full_like(value, 0.0)
 
-    def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
+    def conductivity(self, temp: FloatT) -> FloatT:
         """
         Returns the fluid thermal conductivity for this derived fluid.
 
@@ -113,7 +139,7 @@ class Water(BaseFluid):
 
         return ak0 + temp * ak1 + (temp**2) * ak2 + (temp**3) * ak3 + (temp**4) * ak4
 
-    def density(self, temp: FloatOrArray) -> FloatOrArray:
+    def density(self, temp: FloatT) -> FloatT:
         """
         Returns the fluid density for this derived fluid.
 

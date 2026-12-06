@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypeAlias
+from typing import TYPE_CHECKING, Any, TypeAlias, cast, overload
 
-from scp._numeric import as_input, full_like, is_float, numpy
+from scp._numeric import FloatT, as_input, full_like, is_float, numpy
 from scp.base_fluid import BaseFluid
 
 if TYPE_CHECKING:
@@ -113,7 +113,7 @@ class UserDefinedFluid(BaseFluid):
         """
         return self._fluid_name
 
-    def _evaluate_temperature_property(self, prop: TemperatureProperty, temp: FloatOrArray) -> FloatOrArray:
+    def _evaluate_temperature_property(self, prop: TemperatureProperty, temp: FloatT) -> FloatT:
         """
         Evaluate a constant or callable temperature-dependent property.
 
@@ -125,10 +125,10 @@ class UserDefinedFluid(BaseFluid):
         if not callable(prop):
             return full_like(temp, float(prop))
         if isinstance(temp, float):
-            return float(prop(temp))
-        return _call_on_array(prop, temp)
+            return cast("FloatT", float(prop(temp)))
+        return cast("FloatT", _call_on_array(prop, temp))
 
-    def viscosity(self, temp: FloatOrArray) -> FloatOrArray:
+    def viscosity(self, temp: FloatT) -> FloatT:
         """
         Returns the user-defined dynamic viscosity.
 
@@ -137,7 +137,7 @@ class UserDefinedFluid(BaseFluid):
         """
         return self._evaluate_temperature_property(self._properties.viscosity, temp)
 
-    def specific_heat(self, temp: FloatOrArray) -> FloatOrArray:
+    def specific_heat(self, temp: FloatT) -> FloatT:
         """
         Returns the user-defined specific heat.
 
@@ -146,7 +146,7 @@ class UserDefinedFluid(BaseFluid):
         """
         return self._evaluate_temperature_property(self._properties.specific_heat, temp)
 
-    def density(self, temp: FloatOrArray) -> FloatOrArray:
+    def density(self, temp: FloatT) -> FloatT:
         """
         Returns the user-defined density.
 
@@ -155,7 +155,7 @@ class UserDefinedFluid(BaseFluid):
         """
         return self._evaluate_temperature_property(self._properties.density, temp)
 
-    def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
+    def conductivity(self, temp: FloatT) -> FloatT:
         """
         Returns the user-defined thermal conductivity.
 
@@ -163,6 +163,12 @@ class UserDefinedFluid(BaseFluid):
         @return: Thermal conductivity in [W/m-K]
         """
         return self._evaluate_temperature_property(self._properties.conductivity, temp)
+
+    @overload
+    def freeze_point(self, x: None = None) -> float: ...
+
+    @overload
+    def freeze_point(self, x: FloatT) -> FloatT: ...
 
     def freeze_point(self, x: FloatOrArray | None = None) -> FloatOrArray:
         """
@@ -174,9 +180,7 @@ class UserDefinedFluid(BaseFluid):
         prop = self._properties.freeze_point
         if x is None:
             return float(prop(None)) if callable(prop) else float(prop)
-        x = as_input(x)
-        if not callable(prop):
-            return full_like(x, float(prop))
-        if isinstance(x, float):
-            return float(prop(x))
-        return _call_on_array(prop, x)
+        value = as_input(x)
+        if isinstance(value, float):
+            return float(prop(value)) if callable(prop) else float(prop)
+        return _call_on_array(prop, value) if callable(prop) else full_like(value, float(prop))

@@ -11,10 +11,9 @@ non-scalar input is seen, so scalar-only users do not need it installed.
 from __future__ import annotations
 
 import math
-from collections.abc import Callable, Sequence
 from numbers import Real
 from types import ModuleType
-from typing import TYPE_CHECKING, Any, TypeAlias, TypeGuard
+from typing import TYPE_CHECKING, Any, TypeAlias, TypeGuard, TypeVar, cast
 
 if TYPE_CHECKING:
     import numpy as np
@@ -22,6 +21,10 @@ if TYPE_CHECKING:
 
     FloatArray: TypeAlias = npt.NDArray[np.float64]
     FloatOrArray: TypeAlias = float | FloatArray
+
+# Public property methods are typed with FloatT so that type checkers see a float result
+# for float input, and an array result for array input.
+FloatT = TypeVar("FloatT", float, "npt.NDArray[Any]")
 
 _NUMPY_MISSING_MSG = "Array inputs require numpy. Install it with: pip install 'SecondaryCoolantProps[numpy]'"
 
@@ -58,6 +61,8 @@ def as_input(value: object) -> FloatOrArray:
     @param value: A real scalar, or an array-like of real values
     @return: A Python float for scalars, otherwise a float ``numpy.ndarray``
     """
+    if type(value) is float:  # fast path for the common case
+        return value
     if is_float(value):
         return float(value)
     if value is None or isinstance(value, (str, bytes)):
@@ -71,46 +76,22 @@ def as_input(value: object) -> FloatOrArray:
         raise TypeError(msg) from err
 
 
-def exp(value: FloatOrArray) -> FloatOrArray:
+def exp(value: FloatT) -> FloatT:
     """
     Exponential that works on Python floats and numpy arrays.
     """
-    if isinstance(value, float):
-        return math.exp(value)
-    return numpy().exp(value)
+    if type(value) is float:
+        return cast("FloatT", math.exp(value))
+    return cast("FloatT", numpy().exp(value))
 
 
-def piecewise(
-    value: FloatOrArray,
-    conditions: Sequence[Any],
-    functions: Sequence[Callable[[Any], Any]],
-) -> FloatOrArray:
-    """
-    Evaluate a piecewise function on a float or an array.
-
-    Each function is only evaluated where it applies, so branches never see
-    values outside their own domain.
-
-    @param value: Input value(s)
-    @param conditions: Boolean condition(s) for each branch, computed from ``value``
-    @param functions: One function per condition, plus a final default function
-    @return: Piecewise result with the same shape as ``value``
-    """
-    if isinstance(value, float):
-        for condition, function in zip(conditions, functions, strict=False):
-            if condition:
-                return function(value)
-        return functions[-1](value)
-    return numpy().piecewise(value, list(conditions), list(functions))
-
-
-def full_like(template: FloatOrArray, fill_value: float) -> FloatOrArray:
+def full_like(template: FloatT, fill_value: float) -> FloatT:
     """
     Return ``fill_value`` as a float, or broadcast to the shape of ``template`` if it is an array.
     """
     if isinstance(template, float):
-        return float(fill_value)
-    return numpy().full_like(template, fill_value, dtype=float)
+        return cast("FloatT", float(fill_value))
+    return cast("FloatT", numpy().full_like(template, fill_value, dtype=float))
 
 
 def clip_array(values: FloatArray, lower: float, upper: float) -> tuple[FloatArray, int]:

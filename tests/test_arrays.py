@@ -2,6 +2,7 @@ import math
 import subprocess
 import sys
 import warnings
+from typing import Any, cast
 
 import pytest
 
@@ -97,6 +98,8 @@ def test_list_and_tuple_inputs_are_accepted() -> None:
     np = pytest.importorskip("numpy")
     pg = get_fluid("propylene_glycol", concentration=0.25)
 
+    # Lists and tuples work at runtime, but are not part of the typed interface.
+    temps: Any
     for temps in ([5.0, 20.0, 40.0], (5.0, 20.0, 40.0)):
         result = pg.density(temps)
         assert isinstance(result, np.ndarray)
@@ -165,14 +168,14 @@ def test_in_range_array_does_not_warn() -> None:
 def test_derived_properties_warn_once(prop: str) -> None:
     water = get_fluid("water")
 
-    with pytest.warns(UserWarning) as record:
+    with pytest.warns(UserWarning, match="temperature must be greater") as record:
         getattr(water, prop)(-10.0)
 
     assert len(record) == 1
 
 
 @pytest.mark.parametrize("value", [None, "20", b"20", ["a", "b"]])
-def test_non_numeric_inputs_are_rejected(value: object) -> None:
+def test_non_numeric_inputs_are_rejected(value: Any) -> None:
     pytest.importorskip("numpy")
     water = get_fluid("water")
 
@@ -187,7 +190,7 @@ def test_array_input_without_numpy_raises_helpful_error(monkeypatch) -> None:
 
     assert pg.density(20.0) == pytest.approx(1020.0, rel=0.01)
     with pytest.raises(TypeError, match=r"pip install 'SecondaryCoolantProps\[numpy\]'"):
-        pg.density([5.0, 20.0])
+        pg.density(cast(Any, [5.0, 20.0]))
 
 
 def test_scalar_usage_does_not_import_numpy() -> None:
