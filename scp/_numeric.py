@@ -132,11 +132,16 @@ def clip_array(values: Any, lower: float, upper: float) -> tuple[Any, int | None
 
     @return: The clipped array, and the number of values that were out of range.  The count
         is None when the values cannot be inspected, for example inside ``jax.jit`` or
-        ``jax.vmap``, where they are abstract placeholders rather than numbers.
+        ``jax.vmap``, where they are abstract placeholders rather than numbers.  When no
+        value is out of range the input array itself is returned, not a copy.
     """
     xp = namespace(values)
     out_of_range = (values < lower) | (values > upper)
     try:
+        # Values are usually in range: then skip the count and the clip, which together cost
+        # more than the property evaluation itself for small arrays.
+        if not bool(xp.any(out_of_range)):
+            return values, 0
         n_out: int | None = int(xp.sum(xp.astype(out_of_range, values.dtype)))
     except TypeError:
         n_out = None
