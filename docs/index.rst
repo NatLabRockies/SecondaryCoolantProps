@@ -31,6 +31,10 @@ Install the latest release from `PyPI`_ into an existing Python environment:
 
    pip install SecondaryCoolantProps
 
+Property methods also accept arrays from any library that implements the
+`Python array API standard <https://data-apis.org/array-api/latest/>`_, such as
+numpy >= 2, JAX or CuPy, with no extra dependencies.
+
 Documentation
 -------------
 

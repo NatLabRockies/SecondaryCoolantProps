@@ -58,3 +58,45 @@ accept temperature in Celsius::
     )
 
     viscosity = custom_fluid.viscosity(20.0)
+
+Array inputs
+------------
+
+Every property method also accepts arrays from any library that implements the
+`Python array API standard <https://data-apis.org/array-api/latest/>`_, including
+numpy >= 2, JAX and CuPy.  No extra dependency is needed: the calculation runs in the
+array's own library, and the result is an array from that library with the same shape
+and floating dtype as the input.  Scalars still return Python floats::
+
+    import numpy as np
+    from scp import get_fluid
+
+    pg = get_fluid("propylene_glycol", concentration=0.25)
+
+    temps = np.linspace(0.0, 35.0, 8)
+    cp = pg.specific_heat(temps)            # ndarray, shape (8,)
+    mu = pg.viscosity(temps.reshape(2, 4))  # ndarray, shape (2, 4)
+
+    freeze = pg.freeze_point(np.array([0.2, 0.3, 0.4]))  # arrays of concentrations work too
+
+Array inputs are evaluated in a single vectorized call, which is much faster than
+looping over scalars or using ``numpy.vectorize``.
+
+Notes:
+
+* **Other libraries.**  Arrays from libraries that do not implement the standard,
+  such as numpy < 2, are not supported.
+* **Lists and tuples** are not accepted, since they do not say which array library to
+  use.  Convert them first, for example with ``numpy.asarray(...)``.
+* **dtype.**  Floating arrays keep their dtype, so ``float32`` inputs give ``float32``
+  results.  Integer arrays are converted to the library's default floating dtype.
+* **Out-of-range values** are clamped to the nearest limit, as with scalar inputs.
+  For arrays a single ``UserWarning`` is issued per call, reporting how many values
+  were clamped.  Inside ``jax.jit`` or ``jax.vmap`` the values cannot be inspected, so
+  out-of-range values are clamped without a warning.
+* **JAX transformations.**  The property methods work under ``jax.jit``, ``jax.vmap``
+  and ``jax.grad``, so properties can be used inside compiled or differentiated models.
+* **User-defined fluids.**  Callable properties receive the whole array, so they must be
+  written with array operations (for example ``xp.exp`` rather than ``math.exp``, and no
+  ``if`` statements on the temperature).  A callable that returns a single number for
+  any input is broadcast to the input's shape.

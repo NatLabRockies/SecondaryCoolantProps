@@ -39,6 +39,8 @@ Releases = "https://github.com/NatLabRockies/SecondaryCoolantProps/releases"
 
 [dependency-groups]
 dev = [
+    "array-api-strict>=2.3",
+    "numpy>=2",
     "pre-commit>=4",
     "pytest>=9",
     "pytest-cov>=7",

@@ -27,6 +27,8 @@ def ma(request) -> MethylAlcohol:
     indirect=("ma",),
 )
 def test_properties(
+    wrap,
+    unwrap,
     ma: MethylAlcohol,
     temp_c: float,
     viscosity: float,
@@ -35,10 +37,10 @@ def test_properties(
     conductivity: float,
 ) -> None:
     # Error tolerance: 0.1%
-    assert ma.viscosity(temp_c) == pytest.approx(viscosity, rel=0.001)
-    assert ma.density(temp_c) == pytest.approx(density, rel=0.001)
-    assert ma.specific_heat(temp_c) == pytest.approx(specific_heat, rel=0.001)
-    assert ma.conductivity(temp_c) == pytest.approx(conductivity, rel=0.001)
+    assert unwrap(ma.viscosity(wrap(temp_c))) == pytest.approx(viscosity, rel=0.001)
+    assert unwrap(ma.density(wrap(temp_c))) == pytest.approx(density, rel=0.001)
+    assert unwrap(ma.specific_heat(wrap(temp_c))) == pytest.approx(specific_heat, rel=0.001)
+    assert unwrap(ma.conductivity(wrap(temp_c))) == pytest.approx(conductivity, rel=0.001)
 
 
 @pytest.mark.parametrize(
@@ -52,13 +54,13 @@ def test_properties(
         (0.6, -73.006),
     ],
 )
-def test_freeze_point(ma: float, freeze_point: float) -> None:
+def test_freeze_point(wrap, unwrap, ma: float, freeze_point: float) -> None:
     # Error tolerance: 0.01C
-    assert MethylAlcohol(ma).freeze_point(ma) == pytest.approx(freeze_point, abs=0.01)
+    assert unwrap(MethylAlcohol(ma).freeze_point(wrap(ma))) == pytest.approx(freeze_point, abs=0.01)
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
-def test_out_of_range_temps() -> None:
+def test_out_of_range_temps(wrap, unwrap) -> None:
     ma = MethylAlcohol(0.4)
-    assert ma.density(-50) == pytest.approx(ma.density(ma.t_min), abs=0.01)
-    assert ma.density(150) == pytest.approx(ma.density(ma.t_max), abs=0.01)
+    assert unwrap(ma.density(wrap(-50))) == pytest.approx(ma.density(ma.t_min), abs=0.01)
+    assert unwrap(ma.density(wrap(150))) == pytest.approx(ma.density(ma.t_max), abs=0.01)
