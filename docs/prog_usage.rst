@@ -82,6 +82,14 @@ and floating dtype as the input.  Scalars still return Python floats::
 Array inputs are evaluated in a single vectorized call, which is much faster than
 looping over scalars or using ``numpy.vectorize``.
 
+To get the density, specific heat, viscosity and conductivity at the same temperatures,
+``properties`` returns all four in one call.  It checks the temperature once (one warning,
+not four, when it is out of range), and the Melinder fluids form the temperature powers once
+for all four polynomials.  Each value is exactly what the property's own method returns::
+
+    props = pg.properties(temps)
+    props.density, props.specific_heat, props.viscosity, props.conductivity
+
 Notes:
 
 * **Other libraries.**  Arrays from libraries that do not implement the standard,
