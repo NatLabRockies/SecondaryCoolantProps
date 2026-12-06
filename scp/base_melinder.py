@@ -1,7 +1,7 @@
 from abc import abstractmethod
 from math import exp
 
-from scp.base_fluid import BaseFluid
+from scp.base_fluid import BaseFluid, Properties
 
 # Ideally the type hints would cause the coefficient returns to return this, but it is
 #  bulky and I haven't been able to get a new typing NewType to work properly, so for now
@@ -162,6 +162,46 @@ class BaseMelinder(BaseFluid):
             f_ret += c_arr[i][j] * x_xm[i] * y_ym[j]
 
         return f_ret
+
+    def properties(self, temp: float) -> Properties:
+        """
+        Returns the density, specific heat, viscosity and conductivity at one temperature
+
+        The arithmetic of _f_prop, with the temperature checked and the concentration and
+        temperature powers formed once for all four polynomials.  Each value is exactly what
+        the property's own method returns.
+
+        @param temp: Fluid temperature, in degrees Celsius
+        @return: A ``Properties`` named tuple: density [kg/m3], specific_heat [J/kg-K],
+            viscosity [Pa-s] and conductivity [W/m-K]
+        """
+
+        if self.x_base is None:
+            raise ValueError("x_base is not set")
+        if self.t_base is None:
+            raise ValueError("t_base is not set")
+
+        temp = self._check_temperature(temp)
+
+        xxm = self.x_pct - self.x_base
+        yym = temp - self.t_base
+        x_xm = [xxm**p for p in range(6)]
+        y_ym = [yym**p for p in range(4)]
+
+        values = []
+        for c_arr in (
+            self.coefficient_density(),
+            self.coefficient_specific_heat(),
+            self.coefficient_viscosity(),
+            self.coefficient_conductivity(),
+        ):
+            f_ret = 0.0
+            for i, j in BaseMelinder._ij_pairs:
+                f_ret += c_arr[i][j] * x_xm[i] * y_ym[j]
+            values.append(f_ret)
+
+        density, specific_heat, log_viscosity, conductivity = values
+        return Properties(density, specific_heat, exp(log_viscosity) / 1000.0, conductivity)
 
     def viscosity(self, temp: float) -> float:
         """

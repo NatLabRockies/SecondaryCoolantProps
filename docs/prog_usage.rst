@@ -39,6 +39,14 @@ Other examples::
     water = get_fluid("water")
     density = water.density(25.0)
 
+To get the density, specific heat, viscosity and conductivity at the same temperature,
+``properties`` returns all four in one call.  It checks the temperature once (one warning,
+not four, when it is out of range), and the Melinder fluids share the work their four
+polynomials have in common.  Each value is exactly what the property's own method returns::
+
+    props = propylene_glycol.properties(20.0)
+    props.density, props.specific_heat, props.viscosity, props.conductivity
+
 User-defined fluid properties can be supplied through the same API.  Constant
 values are accepted, and temperature-dependent values can be callables that
 accept temperature in Celsius::

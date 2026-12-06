@@ -1,8 +1,21 @@
 import warnings
 from abc import ABC, abstractmethod
 from math import isfinite
+from typing import NamedTuple
 
 from scp._numeric import is_float
+
+
+class Properties(NamedTuple):
+    """
+    The density, specific heat, viscosity and conductivity of a fluid at one temperature,
+    as returned by ``BaseFluid.properties``.
+    """
+
+    density: float  # kg/m3
+    specific_heat: float  # J/kg-K
+    viscosity: float  # Pa-s
+    conductivity: float  # W/m-K
 
 
 class BaseFluid(ABC):
@@ -245,6 +258,20 @@ class BaseFluid(ABC):
         @return: Returns the thermal conductivity, in [W/m-K]
         """
         return self.conductivity(temp)
+
+    def properties(self, temp: float) -> Properties:
+        """
+        Returns the density, specific heat, viscosity and conductivity at one temperature
+
+        Each value is exactly what the property's own method returns.  The temperature is
+        checked once, so an out-of-range temperature warns once rather than four times.
+
+        @param temp: Fluid temperature, in degrees Celsius
+        @return: A ``Properties`` named tuple: density [kg/m3], specific_heat [J/kg-K],
+            viscosity [Pa-s] and conductivity [W/m-K]
+        """
+        temp = self._check_temperature(temp)
+        return Properties(self.density(temp), self.specific_heat(temp), self.viscosity(temp), self.conductivity(temp))
 
     def prandtl(self, temp: float) -> float:
         """
