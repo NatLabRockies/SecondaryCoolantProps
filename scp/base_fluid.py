@@ -3,25 +3,12 @@ from __future__ import annotations
 import warnings
 from abc import ABC, abstractmethod
 from math import isfinite
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import TYPE_CHECKING, Any
 
 from scp._numeric import FloatT, as_input, clip_array, is_float
 
 if TYPE_CHECKING:
     from scp._numeric import FloatOrArray
-
-
-class Properties(NamedTuple):
-    """
-    The fluid's density, specific heat, viscosity and conductivity at the same temperature(s),
-    as returned by ``BaseFluid.properties``.  Each is a float for a scalar temperature, or an
-    array with the input's shape.
-    """
-
-    density: Any  # kg/m3
-    specific_heat: Any  # J/kg-K
-    viscosity: Any  # Pa-s
-    conductivity: Any  # W/m-K
 
 
 class BaseFluid(ABC):
@@ -284,21 +271,6 @@ class BaseFluid(ABC):
         @return: Returns the thermal conductivity, in [W/m-K]
         """
         return self.conductivity(temp)
-
-    def properties(self, temp: FloatOrArray) -> Properties:
-        """
-        Returns the density, specific heat, viscosity and conductivity together
-
-        Each value is exactly what the property's own method returns.  The temperature is
-        checked once, so an out-of-range input warns once rather than four times; fluids
-        whose properties share work (the Melinder fluids) also do that work once.
-
-        @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
-        @return: A ``Properties`` named tuple: density [kg/m3], specific_heat [J/kg-K],
-            viscosity [Pa-s] and conductivity [W/m-K]
-        """
-        t: Any = self._check_temperature(temp)
-        return Properties(self.density(t), self.specific_heat(t), self.viscosity(t), self.conductivity(t))
 
     def prandtl(self, temp: FloatT) -> FloatT:
         """

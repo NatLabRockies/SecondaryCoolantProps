@@ -78,13 +78,13 @@ def test_missing_base_values_raise_errors() -> None:
 
     pg.x_base = None
     with pytest.raises(ValueError, match="x_base is not set"):
-        pg._temperature_powers(20.0)
+        pg._f_prop((), 20.0)
     with pytest.raises(ValueError, match="x_base is not set"):
         pg._f_prop_t_freeze((), 0.4)
 
     pg.x_base = 30.0
     pg.t_base = None
     with pytest.raises(ValueError, match="t_base is not set"):
-        pg._temperature_powers(20.0)
+        pg._f_prop((), 20.0)
     with pytest.raises(ValueError, match="t_base is not set"):
         pg._f_prop_t_freeze((), 0.4)

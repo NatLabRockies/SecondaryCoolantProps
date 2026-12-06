@@ -10,7 +10,6 @@ import pytest
 from scp import available_properties, get_fluid
 from scp._numeric import namespace
 from scp.base_fluid import BaseFluid
-from scp.propylene_glycol import PropyleneGlycol
 from scp.user_defined import UserDefinedFluid, UserDefinedProperties
 
 from .conftest import ARRAY_BACKENDS
@@ -282,44 +281,3 @@ def test_uninspectable_values_are_clamped_without_warning(monkeypatch, np: Any) 
         result = water.density(np.asarray([-10.0, 150.0]))
 
     np.testing.assert_allclose(result, [water.density(0.0), water.density(100.0)])
-
-
-def test_properties_are_the_property_methods_exactly(backend: str, wrap, np: Any, fluid: BaseFluid) -> None:
-    # properties() shares work between the four polynomials; each value must still be
-    # bit for bit what the property's own method returns, for scalars and arrays.
-    for temp in (fluid.t_min, 5.0, 12.3456789, 20.0, min(fluid.t_max, 90.0)):
-        value = wrap(temp)
-        result = fluid.properties(value)
-        expected = (fluid.density(value), fluid.specific_heat(value), fluid.viscosity(value), fluid.conductivity(value))
-        assert result._fields == ("density", "specific_heat", "viscosity", "conductivity")
-        for got, want in zip(result, expected, strict=True):
-            if backend == "scalar":
-                assert type(got) is float
-                assert got == want
-            else:
-                assert namespace(got) is namespace(value)
-                assert np.array_equal(_to_numpy(np, got), _to_numpy(np, want))
-
-
-@pytest.mark.parametrize("name", ["water", *MELINDER_FLUIDS])
-def test_properties_warn_once_out_of_range(name: str) -> None:
-    fluid = _make_fluid(name)
-
-    with pytest.warns(UserWarning, match="temperature must be less than") as record:
-        result = fluid.properties(fluid.t_max + 10.0)
-
-    assert len(record) == 1
-    assert result.density == fluid.density(fluid.t_max)
-
-
-def test_melinder_terms_follow_the_base_values() -> None:
-    # The concentration factors are kept between calls; a changed base must not reuse them.
-    pg = PropyleneGlycol(0.3)
-    before = pg.density(20.0)
-
-    assert pg.x_base is not None
-    pg.x_base += 1.0
-
-    assert pg.density(20.0) != before
-    pg.x_base -= 1.0
-    assert pg.density(20.0) == before

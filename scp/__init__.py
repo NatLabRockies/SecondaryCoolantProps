@@ -1,7 +1,6 @@
 import importlib.metadata
 
 from scp.api import available_fluids, available_properties, get_fluid
-from scp.base_fluid import Properties
 from scp.user_defined import UserDefinedFluid, UserDefinedProperties
 
 try:
@@ -11,7 +10,6 @@ except importlib.metadata.PackageNotFoundError:
 
 __all__ = [
     "VERSION",
-    "Properties",
     "UserDefinedFluid",
     "UserDefinedProperties",
     "available_fluids",
