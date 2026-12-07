@@ -22,15 +22,15 @@ def water() -> Water:
         (99.0, 2.846e-04),
     ],
 )
-def test_viscosity(water: Water, temp_c: float, expected: float) -> None:
+def test_viscosity(wrap, unwrap, water: Water, temp_c: float, expected: float) -> None:
     # Error tolerance: 1.0%
-    assert water.viscosity(temp_c) == pytest.approx(expected, rel=0.01)
+    assert unwrap(water.viscosity(wrap(temp_c))) == pytest.approx(expected, rel=0.01)
 
 
-def test_viscosity_above_normal_boiling_range(water: Water) -> None:
+def test_viscosity_above_normal_boiling_range(wrap, unwrap, water: Water) -> None:
     water.t_max = 120.0
 
-    assert water.viscosity(110.0) == pytest.approx(0.000255, rel=0.01)
+    assert unwrap(water.viscosity(wrap(110.0))) == pytest.approx(0.000255, rel=0.01)
 
 
 def test_property_units_are_defined_on_fluid_instances(water: Water) -> None:
@@ -57,9 +57,9 @@ def test_property_units_are_defined_on_fluid_instances(water: Water) -> None:
         (99.0, 4.215e03),
     ],
 )
-def test_specific_heat(water: Water, temp_c: float, expected: float) -> None:
+def test_specific_heat(wrap, unwrap, water: Water, temp_c: float, expected: float) -> None:
     # Error tolerance: 1.0%
-    assert water.specific_heat(temp_c) == pytest.approx(expected, rel=0.01)
+    assert unwrap(water.specific_heat(wrap(temp_c))) == pytest.approx(expected, rel=0.01)
 
 
 @pytest.mark.parametrize(
@@ -76,9 +76,9 @@ def test_specific_heat(water: Water, temp_c: float, expected: float) -> None:
         (99.0, 9.591e02),
     ],
 )
-def test_density(water: Water, temp_c: float, expected: float) -> None:
+def test_density(wrap, unwrap, water: Water, temp_c: float, expected: float) -> None:
     # Error tolerance: 1.0%
-    assert water.density(temp_c) == pytest.approx(expected, rel=0.01)
+    assert unwrap(water.density(wrap(temp_c))) == pytest.approx(expected, rel=0.01)
 
 
 @pytest.mark.parametrize(
@@ -96,17 +96,18 @@ def test_density(water: Water, temp_c: float, expected: float) -> None:
         (99.0, 6.768e-01),
     ],
 )
-def test_conductivity(water: Water, temp_c: float, expected: float) -> None:
+def test_conductivity(wrap, unwrap, water: Water, temp_c: float, expected: float) -> None:
     # Error tolerance: 1.0%
-    assert water.conductivity(temp_c) == pytest.approx(expected, rel=0.01)
+    assert unwrap(water.conductivity(wrap(temp_c))) == pytest.approx(expected, rel=0.01)
 
 
-def test_t_freeze(water: Water):
+def test_t_freeze(wrap, unwrap, water: Water):
     # Error tolerance: 1.0%
     assert water.freeze_point() == pytest.approx(0.0, rel=0.01)
+    assert unwrap(water.freeze_point(wrap(0.3))) == pytest.approx(0.0, rel=0.01)
 
 
 @pytest.mark.filterwarnings("ignore::UserWarning")
-def test_out_of_range_temps(water: Water):
-    assert water.density(-10) == pytest.approx(water.density(water.t_min), abs=0.01)
-    assert water.density(110) == pytest.approx(water.density(water.t_max), abs=0.01)
+def test_out_of_range_temps(wrap, unwrap, water: Water):
+    assert unwrap(water.density(wrap(-10))) == pytest.approx(water.density(water.t_min), abs=0.01)
+    assert unwrap(water.density(wrap(110))) == pytest.approx(water.density(water.t_max), abs=0.01)

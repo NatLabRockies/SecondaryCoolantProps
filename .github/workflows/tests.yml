@@ -24,3 +24,11 @@ jobs:
 
       - name: Run tests
         run: uv run pytest -v
+
+      - name: Run array tests with JAX, including jit, vmap and grad
+        run: uv run --with "jax[cpu]" pytest -v --no-cov tests/test_arrays.py
+
+      - name: Run tests with no array library installed
+        run: |
+          uv pip uninstall numpy array-api-strict
+          uv run --no-sync pytest -v --no-cov
