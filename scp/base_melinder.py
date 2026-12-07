@@ -105,6 +105,8 @@ class BaseMelinder(BaseFluid):
         @param x_max: Maximum concentration fraction, from 0 to 1
         """
 
+        # Set before the base constructor, which may evaluate properties.
+        self._cubic_cache: dict[int, tuple[tuple, float, tuple[float, float, float, float]]] = {}
         super().__init__(t_min, t_max, x, x_min, x_max)
         self.x_base: float | None = None
         self.t_base: float | None = None
@@ -157,17 +159,39 @@ class BaseMelinder(BaseFluid):
 
         t: Any = self._check_temperature(temp)
 
-        xxm = self.x_pct - self.x_base
+        # The concentration is fixed, so its terms are summed once into a cubic in
+        # temperature, evaluated by Horner's rule: four array operations on `temp`
+        # instead of one per term of the fit.
+        a0, a1, a2, a3 = self._temperature_coefficients(c_arr)
         yym = t - self.t_base
+
+        return ((a3 * yym + a2) * yym + a1) * yym + a0
+
+    def _temperature_coefficients(self, c_arr: tuple) -> tuple[float, float, float, float]:
+        """
+        Coefficients of the fit's cubic in temperature at this fluid's concentration.
+
+        The fit is a sum of c[i][j] (x - x_base)^i (t - t_base)^j; at a fixed x, the
+        coefficient of (t - t_base)^j is the sum over i of c[i][j] (x - x_base)^i.
+        Computed once per coefficient matrix and concentration, then reused.
+
+        @param c_arr: The coefficient matrix of a property
+        @return: The coefficients of (t - t_base)^0 to (t - t_base)^3
+        """
+
+        xxm = self.x_pct - self.x_base
+        key = id(c_arr)
+        cached = self._cubic_cache.get(key)
+        if cached is not None and cached[0] is c_arr and cached[1] == xxm:
+            return cached[2]
+
         x_xm = [xxm**p for p in range(6)]
-        y_ym = [yym**p for p in range(4)]
-
-        f_ret: Any = 0.0
-
+        coefficients = [0.0, 0.0, 0.0, 0.0]
         for i, j in BaseMelinder._ij_pairs:
-            f_ret += c_arr[i][j] * x_xm[i] * y_ym[j]
-
-        return f_ret
+            coefficients[j] += c_arr[i][j] * x_xm[i]
+        result = (coefficients[0], coefficients[1], coefficients[2], coefficients[3])
+        self._cubic_cache[key] = (c_arr, xxm, result)
+        return result
 
     def viscosity(self, temp: FloatT) -> FloatT:
         """
