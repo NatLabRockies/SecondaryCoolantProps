@@ -31,6 +31,10 @@ Install the latest release from `PyPI`_ into an existing Python environment:
 
    pip install SecondaryCoolantProps
 
+Property methods accept arrays from NumPy 2 and later, JAX, and other libraries
+that expose an Array API namespace with the 2023.12 ``clip`` operation.
+See :doc:`prog_usage` for the supported inputs and examples.
+
 Documentation
 -------------
 
