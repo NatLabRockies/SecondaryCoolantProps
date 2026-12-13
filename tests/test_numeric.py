@@ -1,8 +1,15 @@
 from fractions import Fraction
+from typing import SupportsIndex, get_type_hints
 
 import pytest
 
-from scp._numeric import is_float
+from scp._numeric import NumPyIntegerArray, is_float
+
+
+def test_integer_dtype_annotation_resolves_in_class_scope() -> None:
+    dtype = get_type_hints(vars(NumPyIntegerArray)["dtype"].fget)["return"]
+    hints = get_type_hints(vars(dtype)["type"].fget, localns=vars(dtype))
+    assert hints["return"] == type[SupportsIndex]
 
 
 @pytest.mark.parametrize(

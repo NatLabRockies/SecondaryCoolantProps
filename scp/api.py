@@ -1,6 +1,6 @@
 from collections.abc import Callable, Mapping
 from math import isfinite
-from typing import cast
+from typing import Literal, cast, overload
 
 from scp._numeric import is_float
 from scp.base_fluid import BaseFluid
@@ -56,7 +56,7 @@ def available_fluids(*, include_user_defined: bool = True) -> tuple[str, ...]:
     """
     fluids = ("water", *_FLUID_FACTORIES.keys())
     if include_user_defined:
-        return (*fluids, "user_defined")
+        return *fluids, "user_defined"
     return fluids
 
 
@@ -137,6 +137,30 @@ def _collect_user_defined_options(
         t_min,
         t_max,
     )
+
+
+@overload
+def get_fluid(fluid: Literal["water"], *, concentration: float = 0.0, properties: None = None) -> Water: ...
+
+
+@overload
+def get_fluid(
+    fluid: Literal["user_defined"],
+    *,
+    concentration: float = 0.0,
+    properties: UserDefinedProperties | Mapping[str, object] | None = None,
+    **user_defined_options: object,
+) -> UserDefinedFluid: ...
+
+
+@overload
+def get_fluid(
+    fluid: str,
+    *,
+    concentration: float = 0.0,
+    properties: UserDefinedProperties | Mapping[str, object] | None = None,
+    **user_defined_options: object,
+) -> BaseFluid: ...
 
 
 def get_fluid(

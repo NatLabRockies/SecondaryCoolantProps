@@ -5,20 +5,18 @@ Scalar inputs are evaluated with the standard library ``math`` module and return
 Python floats.
 
 Array inputs are evaluated with the array's own library, found through the Python array
-API standard (https://data-apis.org/array-api/): ``x.__array_namespace__()``.  This works
-for numpy >= 2, JAX, CuPy and any other library that implements the standard, and the
-result is an array from the same library, with the same shape.  scp does not depend on
-or import any array library itself.
+API standard (https://data-apis.org/array-api/). The namespace must provide the 2023.12
+``clip`` operation. NumPy >= 2, JAX, and array-api-strict are tested backends.
+The result has the input's shape and device. scp imports no array library itself.
 """
 
 from __future__ import annotations
 
-import math
+import builtins
+import sys
+from collections.abc import Callable, Iterable
 from numbers import Real
-from typing import TYPE_CHECKING, Any, Protocol, TypeAlias, TypeGuard, TypeVar, cast
-
-if TYPE_CHECKING:
-    from types import ModuleType
+from typing import TYPE_CHECKING, Any, Protocol, SupportsIndex, TypeAlias, TypeGuard, TypeVar, cast
 
 
 class SupportsArrayNamespace(Protocol):
@@ -27,33 +25,96 @@ class SupportsArrayNamespace(Protocol):
     def __array_namespace__(self, *args: Any, **kwargs: Any) -> Any: ...
 
 
-# Public property methods are typed with FloatT so that type checkers see a float result
-# for float input, and an array of the same type for array input.
-FloatT = TypeVar("FloatT", bound="float | SupportsArrayNamespace")
-FloatOrArray: TypeAlias = "float | SupportsArrayNamespace"
+if TYPE_CHECKING:
+    import numpy as np
+    from numpy.typing import NDArray
+
+    _NumPyIntegerDType: TypeAlias = np.dtype[np.integer[Any]]
+    NumPyFloat64Array: TypeAlias = NDArray[np.float64]
+else:
+    # Keep annotations inspectable in a scalar-only installation.
+    class _NumPyIntegerDType(Protocol):
+        @property
+        def type(self) -> builtins.type[SupportsIndex]: ...
+
+    NumPyFloat64Array = SupportsArrayNamespace
+
+
+class NumPyIntegerArray(SupportsArrayNamespace, Protocol):
+    """The ndarray finalization hook keeps other backends distinct when NumPy's types are unavailable."""
+
+    @property
+    def dtype(self) -> _NumPyIntegerDType: ...
+
+    def __array_finalize__(self, obj: None, /) -> None: ...
+
+
+class _RealArrayScalar(Protocol):
+    """A real NumPy scalar, including on versions without a scalar array namespace."""
+
+    @property
+    def base(self) -> None: ...
+
+    def __float__(self) -> float: ...
+
+    def is_integer(self) -> bool: ...
+
+
+RealScalar: TypeAlias = float | _RealArrayScalar
+FloatOrArray: TypeAlias = RealScalar | SupportsArrayNamespace
+ArrayT = TypeVar("ArrayT", bound=SupportsArrayNamespace)
+_MethodT = TypeVar("_MethodT", bound=Callable[..., Any])
+
+
+def same_signature(_reference: _MethodT) -> Callable[[Callable[[Any, FloatOrArray], FloatOrArray]], _MethodT]:
+    """Reuse a property's overloads on another method with the same arguments and return types."""
+
+    def decorate(method: Callable[[Any, FloatOrArray], FloatOrArray]) -> _MethodT:
+        return cast("_MethodT", method)
+
+    return decorate
+
+
+_MAX_COUNT_PER_SUM = 2**31 - 1
 
 _NOT_AN_ARRAY_MSG = (
     "Expected a real number or an array implementing the Python array API standard "
-    "(for example numpy >= 2, JAX or CuPy), got {type_name}. Lists and tuples are not "
+    "(for example NumPy >= 2 or JAX), got {type_name}. Lists and tuples are not "
     "supported; convert them first, for example with numpy.asarray(...)."
 )
 
 
 def is_float(value: object) -> TypeGuard[Real]:
     """
-    Return True for real-valued scalars: ints, floats, and numpy scalars such as
+    Return True for real-valued scalars: ints, floats, and NumPy scalars such as
     ``numpy.float32`` or ``numpy.int64``.  Booleans are rejected.
     """
     if isinstance(value, bool):
         return False
     if isinstance(value, (int, float)):
         return True
-    # numpy registers its scalar types with numbers.Real, so this check does not
-    # require numpy to be importable.
-    return type(value).__module__ == "numpy" and isinstance(value, Real)
+    np = sys.modules.get("numpy")
+    return np is not None and isinstance(value, np.generic) and value.dtype.kind in ("i", "u", "f")
 
 
-def namespace(value: Any) -> ModuleType:
+def check_numpy_value(value: Any) -> None:
+    """Reject values whose masks, matrix operators, or time units change property semantics."""
+    np = sys.modules.get("numpy")
+    if np is None:
+        return
+    if isinstance(value, np.ndarray) and type(value) is not np.ndarray:
+        if np.ma.isMaskedArray(value):
+            msg = "Masked NumPy arrays are unsupported. Fill missing values with NaN in a floating array first."
+            raise TypeError(msg)
+        if isinstance(value, np.matrix):
+            msg = "NumPy matrices use matrix arithmetic. Convert the matrix with numpy.asarray(...) first."
+            raise TypeError(msg)
+    if isinstance(value, (np.generic, np.ndarray)) and value.dtype.kind in ("m", "M"):
+        msg = f"Expected a real number or array, got NumPy dtype {value.dtype}."
+        raise TypeError(msg)
+
+
+def namespace(value: Any) -> Any:
     """
     Return the array API namespace (the array library) for an array.
 
@@ -71,45 +132,73 @@ def as_input(value: object) -> FloatOrArray:
 
     @param value: A real scalar, or an array implementing the array API standard
     @return: A Python float for scalars.  Arrays are returned in their own library, with a
-        real floating dtype: floating arrays are unchanged, and integer arrays are converted
-        to the library's default floating dtype.
+        real floating dtype of at least 32 bits. Integer arrays use the library's default
+        floating dtype.
     """
     if type(value) is float:  # fast path for the common case
         return value
     if is_float(value):
         return float(value)
     xp = namespace(value)
+    check_numpy_value(value)
     array = cast("Any", value)
     if xp.isdtype(array.dtype, "real floating"):
+        if xp.finfo(array.dtype).bits < 32:
+            msg = f"Floating-point arrays must use at least 32 bits, got {array.dtype}. Convert the array to float32."
+            raise TypeError(msg)
         return array
     if xp.isdtype(array.dtype, "integral"):
-        return xp.astype(array, _default_float_dtype(xp))
+        return xp.astype(array, _default_float_dtype(xp, getattr(array, "device", None)))
     msg = f"Expected an array of real numbers, got dtype {array.dtype}"
     raise TypeError(msg)
 
 
-def _default_float_dtype(xp: ModuleType) -> Any:
+def _default_float_dtype(xp: Any, device: Any) -> Any:
     if hasattr(xp, "__array_namespace_info__"):
-        return xp.__array_namespace_info__().default_dtypes()["real floating"]
-    return xp.float64
+        return xp.__array_namespace_info__().default_dtypes(device=device)["real floating"]
+    return xp.asarray(0.0, device=device).dtype
 
 
-def exp(value: FloatT) -> FloatT:
-    """
-    Exponential of a float or an array.
-    """
-    if type(value) is float:
-        return cast("FloatT", math.exp(value))
-    return cast("FloatT", namespace(value).exp(value))
-
-
-def full_like(template: FloatT, fill_value: float) -> FloatT:
-    """
-    Return ``fill_value`` as a float, or as an array with the shape and dtype of ``template``.
-    """
+def property_result(template: Any, result: Any) -> Any:
+    """Restore the input's floating dtype and array type, including for 0-D arrays."""
     if isinstance(template, float):
-        return cast("FloatT", float(fill_value))
-    return cast("FloatT", namespace(template).full_like(template, fill_value))
+        return result
+    return namespace(template).asarray(result, dtype=template.dtype)
+
+
+def keep_traced_placement(xp: Any, template: Any, result: Any) -> Any:
+    # JIT can drop an unused input and place constant outputs on the default device.
+    # Keep a data dependency without changing the result, including for NaN inputs.
+    if xp is sys.modules.get("jax.numpy") and getattr(template, "device", None) is None:
+        return xp.where(xp.isnan(template), result, result)
+    return result
+
+
+def full_like(template: FloatOrArray, fill_value: float) -> FloatOrArray:
+    """Return a constant property in the shape and dtype of the checked input."""
+    if isinstance(template, float):
+        return float(fill_value)
+    xp = namespace(template)
+    return keep_traced_placement(xp, template, xp.full_like(template, fill_value))
+
+
+def _count_true(xp: Any, mask: Any) -> int | None:
+    if mask.size is None:
+        return None
+    chunks: Iterable[Any] = (mask,)
+    limit = _MAX_COUNT_PER_SUM
+    if mask.size > limit:
+        # Each int32 reduction fits. The Python total can exceed 32 bits.
+        flat = xp.reshape(mask, (-1,))
+        chunks = (flat[i : min(i + limit, flat.size)] for i in range(0, flat.size, limit))
+    count = 0
+    for chunk in chunks:
+        total = xp.sum(xp.astype(chunk, xp.int32), dtype=xp.int32)
+        try:
+            count += int(total)
+        except (TypeError, ValueError):
+            return None
+    return count
 
 
 def clip_array(values: Any, lower: float, upper: float) -> tuple[Any, int | None]:
@@ -123,12 +212,14 @@ def clip_array(values: Any, lower: float, upper: float) -> tuple[Any, int | None
     """
     xp = namespace(values)
     out_of_range = (values < lower) | (values > upper)
+    any_out = xp.any(out_of_range)
     try:
-        # Values are usually in range: then skip the count and the clip, which together cost
-        # more than the property evaluation itself for small arrays.
-        if not bool(xp.any(out_of_range)):
+        if not bool(any_out):
             return values, 0
-        n_out: int | None = int(xp.sum(xp.astype(out_of_range, values.dtype)))
-    except TypeError:
-        n_out = None
-    return xp.clip(values, lower, upper), n_out
+    except (TypeError, ValueError):
+        n_out: int | None = None
+    else:
+        n_out = 1 if values.ndim == 0 else _count_true(xp, out_of_range)
+    # At either limit keep the input's derivative, including when a JAX transform traces this path.
+    clipped = xp.clip(values, float(lower), float(upper))
+    return property_result(values, xp.where(out_of_range, clipped, values)), n_out

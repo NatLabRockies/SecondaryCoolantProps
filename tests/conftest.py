@@ -29,7 +29,7 @@ def wrap(backend: str) -> Callable[[Any], Any]:
     if backend == "scalar":
         return lambda value: value
     xp = pytest.importorskip(backend)
-    return lambda value: xp.full(ARRAY_SHAPE, value, dtype=xp.float64)
+    return lambda value: xp.full(ARRAY_SHAPE, float(value))
 
 
 @pytest.fixture
