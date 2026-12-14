@@ -73,10 +73,12 @@ Build the package and documentation with:
 
 .. code-block:: console
 
-   uv run build
+   uv build
    uv run sphinx-build -b html docs docs/_build/html
 
-Publish a release with ``uv publish`` after building it.
+To prepare a release, run ``uv version <new-version>`` and commit both
+``pyproject.toml`` and ``uv.lock``. Once the change is on ``main``, push
+the matching ``v<new-version>`` tag to publish to PyPI.
 
 .. _PyPI: https://pypi.org/project/SecondaryCoolantProps/
 .. _PyPI releases: https://pypi.org/project/SecondaryCoolantProps/

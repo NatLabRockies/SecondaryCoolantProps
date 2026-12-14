@@ -16,6 +16,14 @@ jobs:
         with:
           version: "0.9.22"
 
+      - name: Check release tag against package version
+        run: |
+          expected_tag="v$(uv version --short)"
+          if [[ "$GITHUB_REF_NAME" != "$expected_tag" ]]; then
+            echo "::error::Release tag $GITHUB_REF_NAME must match the package version tag $expected_tag"
+            exit 1
+          fi
+
       - name: Install the project
         run: uv sync --locked
 

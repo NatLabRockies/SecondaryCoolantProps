@@ -865,7 +865,7 @@ wheels = [
 
 [[package]]
 name = "secondarycoolantprops"
-version = "1.5"
+version = "1.6"
 source = { editable = "." }
 dependencies = [
     { name = "click" },
