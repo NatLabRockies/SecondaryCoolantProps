@@ -42,12 +42,15 @@ Use a current `uv` release. This project uses dependency groups and
 
 `uv run pre-commit run -a`
 
-#### Build and publish:
+#### Prepare a release
 
 ```shell
-uv run build
-uv publish
+uv version <new-version>
+uv build
 ```
+
+Commit `pyproject.toml` and `uv.lock` with the new version. Once the change is
+on `main`, push the matching `v<new-version>` tag to publish to PyPI.
 
 #### Build the documentation:
 
