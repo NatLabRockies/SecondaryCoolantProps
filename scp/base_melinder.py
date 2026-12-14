@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from abc import abstractmethod
+from functools import cached_property
 from math import exp
 from typing import Any, overload
 
@@ -112,11 +113,15 @@ class BaseMelinder(BaseFluid):
         @param x_max: Maximum concentration fraction, from 0 to 1
         """
 
-        # Set before the base constructor, which may evaluate properties.
-        self._cubic_cache: dict[int, tuple[tuple, float, tuple[float, float, float, float]]] = {}
         super().__init__(t_min, t_max, x, x_min, x_max)
         self.x_base: float | None = None
         self.t_base: float | None = None
+
+    @cached_property
+    def _cubics_by_property(self) -> dict[str | None, tuple[tuple, float, tuple[float, float, float, float]]]:
+        # Discard any legacy cache keyed by matrix ID.
+        self.__dict__.pop("_cubic_cache", None)
+        return {}
 
     def _f_prop_t_freeze(self, c_arr: tuple, x: FloatOrArray) -> Any:
         """
@@ -148,7 +153,14 @@ class BaseMelinder(BaseFluid):
 
         return property_result(xc, f_ret)
 
-    def _f_prop(self, c_arr: tuple, temp: FloatOrArray, *, viscosity: bool = False) -> Any:
+    def _f_prop(
+        self,
+        c_arr: tuple,
+        temp: FloatOrArray,
+        *,
+        viscosity: bool = False,
+        property_name: str | None = None,
+    ) -> Any:
         """
         General worker function to evaluate fluid properties as
         a function of concentration and temperature.
@@ -163,7 +175,7 @@ class BaseMelinder(BaseFluid):
             raise ValueError("t_base is not set")
 
         t = self._check_temperature(temp)
-        a0, a1, a2, a3 = self._temperature_coefficients(c_arr)
+        a0, a1, a2, a3 = self._temperature_coefficients(c_arr, "viscosity" if viscosity else property_name)
         yym = t - self.t_base
         f_ret = ((a3 * yym + a2) * yym + a1) * yym + a0
 
@@ -172,22 +184,27 @@ class BaseMelinder(BaseFluid):
             f_ret = exponential(f_ret) / 1000.0
         return property_result(t, f_ret)
 
-    def _temperature_coefficients(self, c_arr: tuple) -> tuple[float, float, float, float]:
+    def _temperature_coefficients(
+        self,
+        c_arr: tuple,
+        property_name: str | None = None,
+    ) -> tuple[float, float, float, float]:
         """
         Coefficients of the fit's cubic in temperature at this fluid's concentration.
 
         The fit is a sum of c[i][j] (x - x_base)^i (t - t_base)^j. At a fixed x, the
         coefficient of (t - t_base)^j is the sum over i of c[i][j] (x - x_base)^i.
-        Computed once per coefficient matrix and concentration, then reused.
+        Each property keeps its latest matrix, concentration offset and cubic.
 
         @param c_arr: The coefficient matrix of a property
+        @param property_name: The property being evaluated, or None for a direct matrix evaluation
         @return: The coefficients of (t - t_base)^0 to (t - t_base)^3
         """
         if self.x_base is None:
             raise ValueError("x_base is not set")
         xxm = self.x_pct - self.x_base
-        key = id(c_arr)
-        cached = self._cubic_cache.get(key)
+        cache = self._cubics_by_property
+        cached = cache.get(property_name)
         if cached is not None and cached[0] is c_arr and cached[1] == xxm:
             return cached[2]
 
@@ -196,7 +213,7 @@ class BaseMelinder(BaseFluid):
         for i, j in BaseMelinder._ij_pairs:
             coefficients[j] += c_arr[i][j] * x_xm[i]
         result = (coefficients[0], coefficients[1], coefficients[2], coefficients[3])
-        self._cubic_cache[key] = (c_arr, xxm, result)
+        cache[property_name] = (c_arr, xxm, result)
         return result
 
     @overload
@@ -227,7 +244,7 @@ class BaseMelinder(BaseFluid):
         @return: Specific heat, in J/kg-K
         """
 
-        return self._f_prop(self.coefficient_specific_heat(), temp)
+        return self._f_prop(self.coefficient_specific_heat(), temp, property_name="specific_heat")
 
     @same_signature(viscosity)
     def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
@@ -238,7 +255,7 @@ class BaseMelinder(BaseFluid):
         @return: Thermal conductivity, in W/m-K
         """
 
-        return self._f_prop(self.coefficient_conductivity(), temp)
+        return self._f_prop(self.coefficient_conductivity(), temp, property_name="conductivity")
 
     @same_signature(viscosity)
     def density(self, temp: FloatOrArray) -> FloatOrArray:
@@ -249,7 +266,7 @@ class BaseMelinder(BaseFluid):
         @return: Density, in kg/m3
         """
 
-        return self._f_prop(self.coefficient_density(), temp)
+        return self._f_prop(self.coefficient_density(), temp, property_name="density")
 
     @overload
     def freeze_point(self, x: RealScalar) -> float: ...

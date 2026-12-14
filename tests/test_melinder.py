@@ -44,3 +44,35 @@ def test_coefficients_are_reused_and_follow_the_concentration() -> None:
     assert fluid._temperature_coefficients(c_arr) is first  # computed once, then reused
     fluid.x_pct = 40.0  # a changed concentration is not served from the cache
     assert fluid._temperature_coefficients(c_arr) == PropyleneGlycol(0.4)._temperature_coefficients(c_arr)
+
+
+def test_replacing_density_coefficients_keeps_one_cache_entry_per_property() -> None:
+    class AdjustableGlycol(PropyleneGlycol):
+        density_offset = 0.0
+
+        def coefficient_density(self) -> tuple:
+            first, *rest = super().coefficient_density()
+            return ((first[0] + self.density_offset, *first[1:]), *rest)
+
+    fluid = AdjustableGlycol(0.3)
+    density = PropyleneGlycol(0.3).density(20.0)
+    for offset in range(10):
+        fluid.density_offset = float(offset)
+        assert fluid.density(20.0) == pytest.approx(density + offset)
+        fluid.specific_heat(20.0)
+        fluid.conductivity(20.0)
+        fluid.viscosity(20.0)
+    assert set(fluid._cubics_by_property) == {"density", "specific_heat", "conductivity", "viscosity"}
+
+
+@pytest.mark.parametrize("with_old_cache", [False, True], ids=["no-cache", "matrix-id-cache"])
+def test_density_initializes_the_property_cache_on_first_use(with_old_cache: bool) -> None:
+    fluid = PropyleneGlycol(0.3)
+    matrix = fluid.coefficient_density()
+    if with_old_cache:
+        vars(fluid)["_cubic_cache"] = {id(matrix): (matrix, 0.0, (0.0,) * 4)}
+
+    assert "_cubics_by_property" not in vars(fluid)
+    assert fluid.density(20.0) == pytest.approx(_double_sum(fluid, matrix, 20.0))
+    assert set(fluid._cubics_by_property) == {"density"}
+    assert "_cubic_cache" not in vars(fluid)
