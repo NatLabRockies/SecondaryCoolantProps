@@ -28,9 +28,11 @@ def test_viscosity(wrap, unwrap, water: Water, temp_c: float, expected: float) -
 
 
 def test_viscosity_above_normal_boiling_range(wrap, unwrap, water: Water) -> None:
-    water.t_max = 120.0
+    water.t_max = 120
 
     assert unwrap(water.viscosity(wrap(110.0))) == pytest.approx(0.000255, rel=0.01)
+    with pytest.warns(UserWarning, match="temperature"):
+        assert unwrap(water.viscosity(wrap(130.0))) == pytest.approx(water.viscosity(120.0), rel=1e-6)
 
 
 def test_property_units_are_defined_on_fluid_instances(water: Water) -> None:

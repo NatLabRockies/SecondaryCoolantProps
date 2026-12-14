@@ -3,12 +3,20 @@ from __future__ import annotations
 import warnings
 from abc import ABC, abstractmethod
 from math import isfinite
-from typing import TYPE_CHECKING, Any
+from typing import Any, overload
 
-from scp._numeric import FloatT, as_input, clip_array, is_float
-
-if TYPE_CHECKING:
-    from scp._numeric import FloatOrArray
+from scp._numeric import (
+    ArrayT,
+    FloatOrArray,
+    NumPyFloat64Array,
+    NumPyIntegerArray,
+    RealScalar,
+    as_input,
+    clip_array,
+    is_float,
+    property_result,
+    same_signature,
+)
 
 
 class BaseFluid(ABC):
@@ -115,7 +123,7 @@ class BaseFluid(ABC):
         else:
             return value
 
-    def _set_temperature_limits(self, t_min, t_max) -> None:
+    def _set_temperature_limits(self, t_min: float, t_max: float) -> None:
         """
         A worker function to override the default temperature min/max values
 
@@ -157,17 +165,26 @@ class BaseFluid(ABC):
             msg = f'Fluid "{self.fluid_name}", temperature must be greater than {self.t_min:0.1f}.\n'
             msg += f"Resetting temperature to {self.t_min:0.1f}."
             warnings.warn(msg)
-            return self.t_min
+            return float(self.t_min)
         elif value > self.t_max:
             msg = f'Fluid "{self.fluid_name}", temperature must be less than {self.t_max:0.1f}.\n'
             msg += f"Resetting temperature to {self.t_max:0.1f}."
             warnings.warn(msg)
-            return self.t_max
+            return float(self.t_max)
         else:
             return value
 
+    @overload
+    def freeze_point(self, x: RealScalar) -> float: ...
+
+    @overload
+    def freeze_point(self, x: NumPyIntegerArray) -> NumPyFloat64Array: ...
+
+    @overload
+    def freeze_point(self, x: ArrayT) -> ArrayT: ...
+
     @abstractmethod
-    def freeze_point(self, x: FloatT) -> FloatT:
+    def freeze_point(self, x: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override the freezing
         point of that fluid
@@ -180,8 +197,17 @@ class BaseFluid(ABC):
     def freeze_point_units() -> str:
         return "C"
 
+    @overload
+    def viscosity(self, temp: RealScalar) -> float: ...
+
+    @overload
+    def viscosity(self, temp: NumPyIntegerArray) -> NumPyFloat64Array: ...
+
+    @overload
+    def viscosity(self, temp: ArrayT) -> ArrayT: ...
+
     @abstractmethod
-    def viscosity(self, temp: FloatT) -> FloatT:
+    def viscosity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override to return the dynamic
         viscosity of that fluid.
@@ -194,7 +220,8 @@ class BaseFluid(ABC):
     def viscosity_units() -> str:
         return "Pa-s"
 
-    def mu(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def mu(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the dynamic viscosity by the common letter 'mu'
 
@@ -203,8 +230,9 @@ class BaseFluid(ABC):
         """
         return self.viscosity(temp)
 
+    @same_signature(viscosity)
     @abstractmethod
-    def specific_heat(self, temp: FloatT) -> FloatT:
+    def specific_heat(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override to return the specific heat
         of that fluid.
@@ -217,7 +245,8 @@ class BaseFluid(ABC):
     def specific_heat_units() -> str:
         return "J/kg-K"
 
-    def cp(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def cp(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the specific heat by the common shorthand 'cp'
 
@@ -226,8 +255,9 @@ class BaseFluid(ABC):
         """
         return self.specific_heat(temp)
 
+    @same_signature(viscosity)
     @abstractmethod
-    def density(self, temp: FloatT) -> FloatT:
+    def density(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override to return the density
         of that fluid.
@@ -240,7 +270,8 @@ class BaseFluid(ABC):
     def density_units() -> str:
         return "kg/m3"
 
-    def rho(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def rho(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the density by the common shorthand 'rho'
 
@@ -249,8 +280,9 @@ class BaseFluid(ABC):
         """
         return self.density(temp)
 
+    @same_signature(viscosity)
     @abstractmethod
-    def conductivity(self, temp: FloatT) -> FloatT:
+    def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Abstract method; derived classes should override to return the thermal
         conductivity of that fluid.
@@ -263,7 +295,8 @@ class BaseFluid(ABC):
     def conductivity_units() -> str:
         return "W/m-K"
 
-    def k(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def k(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the thermal conductivity by the common shorthand 'k'
 
@@ -272,23 +305,31 @@ class BaseFluid(ABC):
         """
         return self.conductivity(temp)
 
-    def prandtl(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def prandtl(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the Prandtl number for this fluid
 
         @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the dimensionless Prandtl number
         """
-        t: Any = self._check_temperature(temp)
-        return self.cp(t) * self.mu(t) / self.k(t)
+        t = self._check_temperature(temp)
+        return property_result(t, self.cp(t) * self.mu(t) / self.k(t))
 
     @staticmethod
     def prandtl_units() -> str:
         return "-"
 
-    # mypy cannot check a float default against a constrained TypeVar; the default is
-    # only ever used as a float.
-    def pr(self, temp: FloatT = 0.0) -> FloatT:  # type: ignore[assignment]
+    @overload
+    def pr(self, temp: RealScalar = 0.0) -> float: ...
+
+    @overload
+    def pr(self, temp: NumPyIntegerArray) -> NumPyFloat64Array: ...
+
+    @overload
+    def pr(self, temp: ArrayT) -> ArrayT: ...
+
+    def pr(self, temp: FloatOrArray = 0.0) -> FloatOrArray:
         """
         Convenience function for returning the Prandtl number by the common shorthand 'pr'
 
@@ -297,21 +338,23 @@ class BaseFluid(ABC):
         """
         return self.prandtl(temp)
 
-    def thermal_diffusivity(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def thermal_diffusivity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the thermal diffusivity for this fluid
 
         @param temp: Fluid temperature(s), in degrees Celsius; a scalar or array
         @return: Returns the thermal diffusivity in [m2/s]
         """
-        t: Any = self._check_temperature(temp)
-        return self.k(t) / (self.rho(t) * self.cp(t))
+        t = self._check_temperature(temp)
+        return property_result(t, self.k(t) / (self.rho(t) * self.cp(t)))
 
     @staticmethod
     def thermal_diffusivity_units() -> str:
         return "m2/s"
 
-    def alpha(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def alpha(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Convenience function for returning the thermal diffusivity by the common shorthand 'alpha'
 

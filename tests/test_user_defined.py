@@ -77,6 +77,16 @@ def test_user_defined_properties_reject_invalid_values() -> None:
         )
 
 
+def test_callback_returning_none_is_rejected(wrap) -> None:
+    fluid = make_user_defined_fluid(viscosity=lambda _: None, freeze_point=lambda _: [None])
+    with pytest.raises(TypeError, match="numeric property value, got None"):
+        fluid.viscosity(wrap(20.0))
+    with pytest.raises(TypeError, match="numeric property value, got None"):
+        fluid.freeze_point(wrap(0.3))
+    with pytest.raises(TypeError, match="numeric property value, got None"):
+        fluid.freeze_point()
+
+
 @pytest.mark.filterwarnings("ignore::UserWarning")
 def test_user_defined_fluid_checks_temperature_limits(wrap, unwrap) -> None:
     fluid = make_user_defined_fluid(
@@ -84,12 +94,13 @@ def test_user_defined_fluid_checks_temperature_limits(wrap, unwrap) -> None:
         specific_heat=1.0,
         density=1.0,
         conductivity=1.0,
-        t_min=0.0,
-        t_max=10.0,
+        t_min=0,
+        t_max=10,
     )
 
     assert unwrap(fluid.viscosity(wrap(-10.0))) == pytest.approx(0.0)
     assert unwrap(fluid.viscosity(wrap(20.0))) == pytest.approx(10.0)
+    assert unwrap(fluid.density(wrap(-10.0))) == pytest.approx(1.0)
 
 
 def test_user_defined_fluid_rejects_invalid_temperature_limits() -> None:

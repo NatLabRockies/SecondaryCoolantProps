@@ -25,7 +25,7 @@ When a release is tagged, a GitHub Action workflow will create a Python wheel an
 
 To install into an existing Python environment, execute `pip install SecondaryCoolantProps`
 
-Property methods also accept arrays from any library that implements the [Python array API standard](https://data-apis.org/array-api/latest/), such as numpy >= 2, JAX or CuPy, with no extra dependencies.
+Property methods also accept arrays that expose a [Python Array API](https://data-apis.org/array-api/latest/) namespace with the 2023.12 `clip` operation. Tested backends include NumPy 2 and later, JAX, and array-api-strict. Array support adds no runtime dependencies.
 
 Project page: https://pypi.org/project/SecondaryCoolantProps/
 

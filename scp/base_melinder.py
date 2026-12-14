@@ -1,13 +1,20 @@
 from __future__ import annotations
 
 from abc import abstractmethod
-from typing import TYPE_CHECKING, Any
+from math import exp
+from typing import Any, overload
 
-from scp._numeric import FloatT, exp
+from scp._numeric import (
+    ArrayT,
+    FloatOrArray,
+    NumPyFloat64Array,
+    NumPyIntegerArray,
+    RealScalar,
+    namespace,
+    property_result,
+    same_signature,
+)
 from scp.base_fluid import BaseFluid
-
-if TYPE_CHECKING:
-    from scp._numeric import FloatOrArray
 
 # Ideally the type hints would cause the coefficient returns to return this, but it is
 #  bulky and I haven't been able to get a new typing NewType to work properly, so for now
@@ -127,7 +134,7 @@ class BaseMelinder(BaseFluid):
         if self.t_base is None:
             raise ValueError("t_base is not set")
 
-        xc: Any = self._check_concentration(x)
+        xc = self._check_concentration(x)
 
         xxm = (xc * 100) - self.x_base
         yym = self.t_base
@@ -139,9 +146,9 @@ class BaseMelinder(BaseFluid):
         for i, j in BaseMelinder._ij_pairs:
             f_ret += c_arr[i][j] * x_xm[i] * y_ym[j]
 
-        return f_ret
+        return property_result(xc, f_ret)
 
-    def _f_prop(self, c_arr: tuple, temp: FloatOrArray) -> Any:
+    def _f_prop(self, c_arr: tuple, temp: FloatOrArray, *, viscosity: bool = False) -> Any:
         """
         General worker function to evaluate fluid properties as
         a function of concentration and temperature.
@@ -152,33 +159,32 @@ class BaseMelinder(BaseFluid):
         @return:
         """
 
-        if self.x_base is None:
-            raise ValueError("x_base is not set")
         if self.t_base is None:
             raise ValueError("t_base is not set")
 
-        t: Any = self._check_temperature(temp)
-
-        # The concentration is fixed, so its terms are summed once into a cubic in
-        # temperature, evaluated by Horner's rule: four array operations on `temp`
-        # instead of one per term of the fit.
+        t = self._check_temperature(temp)
         a0, a1, a2, a3 = self._temperature_coefficients(c_arr)
         yym = t - self.t_base
+        f_ret = ((a3 * yym + a2) * yym + a1) * yym + a0
 
-        return ((a3 * yym + a2) * yym + a1) * yym + a0
+        if viscosity:
+            exponential = exp if isinstance(t, float) else namespace(t).exp
+            f_ret = exponential(f_ret) / 1000.0
+        return property_result(t, f_ret)
 
     def _temperature_coefficients(self, c_arr: tuple) -> tuple[float, float, float, float]:
         """
         Coefficients of the fit's cubic in temperature at this fluid's concentration.
 
-        The fit is a sum of c[i][j] (x - x_base)^i (t - t_base)^j; at a fixed x, the
+        The fit is a sum of c[i][j] (x - x_base)^i (t - t_base)^j. At a fixed x, the
         coefficient of (t - t_base)^j is the sum over i of c[i][j] (x - x_base)^i.
         Computed once per coefficient matrix and concentration, then reused.
 
         @param c_arr: The coefficient matrix of a property
         @return: The coefficients of (t - t_base)^0 to (t - t_base)^3
         """
-
+        if self.x_base is None:
+            raise ValueError("x_base is not set")
         xxm = self.x_pct - self.x_base
         key = id(c_arr)
         cached = self._cubic_cache.get(key)
@@ -193,7 +199,16 @@ class BaseMelinder(BaseFluid):
         self._cubic_cache[key] = (c_arr, xxm, result)
         return result
 
-    def viscosity(self, temp: FloatT) -> FloatT:
+    @overload
+    def viscosity(self, temp: RealScalar) -> float: ...
+
+    @overload
+    def viscosity(self, temp: NumPyIntegerArray) -> NumPyFloat64Array: ...
+
+    @overload
+    def viscosity(self, temp: ArrayT) -> ArrayT: ...
+
+    def viscosity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Calculate the dynamic viscosity of the mixture
 
@@ -201,9 +216,10 @@ class BaseMelinder(BaseFluid):
         @return: Dynamic viscosity, in N/m2-s, or Pa-s
         """
 
-        return exp(self._f_prop(self.coefficient_viscosity(), temp)) / 1000.0
+        return self._f_prop(self.coefficient_viscosity(), temp, viscosity=True)
 
-    def specific_heat(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def specific_heat(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Calculates the specific heat of the mixture
 
@@ -213,7 +229,8 @@ class BaseMelinder(BaseFluid):
 
         return self._f_prop(self.coefficient_specific_heat(), temp)
 
-    def conductivity(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Calculates the thermal conductivity of the mixture
 
@@ -223,7 +240,8 @@ class BaseMelinder(BaseFluid):
 
         return self._f_prop(self.coefficient_conductivity(), temp)
 
-    def density(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def density(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Calculates the density of the mixture
 
@@ -233,7 +251,16 @@ class BaseMelinder(BaseFluid):
 
         return self._f_prop(self.coefficient_density(), temp)
 
-    def freeze_point(self, x: FloatT) -> FloatT:
+    @overload
+    def freeze_point(self, x: RealScalar) -> float: ...
+
+    @overload
+    def freeze_point(self, x: NumPyIntegerArray) -> NumPyFloat64Array: ...
+
+    @overload
+    def freeze_point(self, x: ArrayT) -> ArrayT: ...
+
+    def freeze_point(self, x: FloatOrArray) -> FloatOrArray:
         """
         Calculate the freezing point temperature of the mixture
 

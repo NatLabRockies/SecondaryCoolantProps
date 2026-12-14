@@ -1,17 +1,28 @@
 from __future__ import annotations
 
+import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, TypeAlias, cast, overload
+from typing import Any, TypeAlias, overload
 
-from scp._numeric import FloatT, as_input, full_like, is_float, namespace
+from scp._numeric import (
+    ArrayT,
+    FloatOrArray,
+    NumPyFloat64Array,
+    NumPyIntegerArray,
+    RealScalar,
+    as_input,
+    check_numpy_value,
+    full_like,
+    is_float,
+    keep_traced_placement,
+    namespace,
+    same_signature,
+)
 from scp.base_fluid import BaseFluid
 
-if TYPE_CHECKING:
-    from scp._numeric import FloatOrArray
-
-TemperatureProperty: TypeAlias = float | Callable[[Any], Any]
-FreezingPointProperty: TypeAlias = float | Callable[[Any], Any]
+TemperatureProperty: TypeAlias = RealScalar | Callable[[Any], Any]
+FreezingPointProperty: TypeAlias = RealScalar | Callable[[Any], Any]
 
 
 @dataclass(frozen=True)
@@ -48,33 +59,70 @@ def _validate_property_value(prop_name: str, prop_value: object) -> None:
     raise TypeError(msg)
 
 
-def _call_on_array(func: Callable[[Any], Any], values: Any) -> Any:
-    """
-    Evaluate a user-supplied property function on an array.
+def _check_callback_result(value: Any) -> None:
+    if value is None:
+        msg = "Expected a numeric property value, got None."
+        raise TypeError(msg)
+    check_numpy_value(value)
+    np = sys.modules.get("numpy")
+    if np is not None and isinstance(value, np.ndarray) and value.dtype.kind == "O":
+        items = value.flat
+    elif isinstance(value, (list, tuple)):
+        items = value
+    else:
+        return
+    for item in items:
+        _check_callback_result(item)
 
-    The function receives the whole array, so it must be written with array operations
-    (for example ``xp.exp`` rather than ``math.exp``, and no ``if`` on the temperature).
-    A function that returns a single number for any input is broadcast to the input's shape.
 
-    @param func: User-defined property function
-    @param values: Input array
-    @return: Array with the shape and dtype of ``values``
-    """
+def _call_on_scalar(func: Callable[[Any], Any], value: float | None) -> float:
+    result = func(value)
+    _check_callback_result(result)
+    return float(result)
+
+
+def _evaluate_array(prop: TemperatureProperty, values: Any) -> Any:
+    """Evaluate a constant or callable and broadcast it to the input shape, dtype and device."""
     xp = namespace(values)
-    try:
-        result = func(values)
-    except (TypeError, ValueError) as err:
-        msg = (
-            "User-defined property functions must accept arrays when the fluid is evaluated "
-            f"with an array, but {getattr(func, '__name__', func)!r} raised: {err}"
-        )
-        raise TypeError(msg) from err
-    if is_float(result):
-        return xp.full_like(values, float(result))
-    result = xp.asarray(result, dtype=values.dtype)
-    if result.shape != values.shape:
+    result: Any = prop
+    if callable(prop):
+        try:
+            result = prop(values)
+        except (TypeError, ValueError) as err:
+            msg = (
+                "User-defined property functions must accept arrays when the fluid is evaluated "
+                f"with an array, but {getattr(prop, '__name__', prop)!r} raised: {err}"
+            )
+            raise TypeError(msg) from err
+        _check_callback_result(result)
+    if type(result) is float or type(result) is int:
+        return full_like(values, result)
+    # NumPy accepts its own scalars as fill values, including longdouble.
+    # Other namespaces can convert foreign scalars directly to the requested dtype below.
+    if xp is sys.modules.get("numpy") and is_float(result):
+        return xp.full_like(values, result)
+
+    device = getattr(values, "device", None)
+    if not hasattr(result, "__array_namespace__") or namespace(result) is not xp:
+        # A JAX partition spec describes the final rank; a list can have fewer axes.
+        creation_device = None if hasattr(device, "spec") else device
+        result = xp.asarray(result, dtype=values.dtype, device=creation_device)
+
+    symbolic_shape = None in values.shape
+    if not symbolic_shape and result.shape != values.shape:
         result = xp.broadcast_to(result, values.shape)
-    return result
+
+    result = xp.asarray(result, dtype=values.dtype, device=device)
+
+    if symbolic_shape:
+        # broadcast_to needs concrete extents. Let the backend broadcast symbolic axes.
+        broadcast, _ = xp.broadcast_arrays(result, values)
+        if result.ndim == 0:
+            return broadcast
+        # Both operands of broadcast_arrays can expand. Stacking checks that only the
+        # callback result expanded, even when the dimensions are known only at execution.
+        return xp.stack((broadcast, values))[0, ...]
+    return keep_traced_placement(xp, values, result)
 
 
 class UserDefinedFluid(BaseFluid):
@@ -120,7 +168,7 @@ class UserDefinedFluid(BaseFluid):
         """
         return self._fluid_name
 
-    def _evaluate_temperature_property(self, prop: TemperatureProperty, temp: FloatT) -> FloatT:
+    def _evaluate_temperature_property(self, prop: TemperatureProperty, temp: FloatOrArray) -> FloatOrArray:
         """
         Evaluate a constant or callable temperature-dependent property.
 
@@ -129,13 +177,20 @@ class UserDefinedFluid(BaseFluid):
         @return: Evaluated property value(s)
         """
         temp = self._check_temperature(temp)
-        if not callable(prop):
-            return full_like(temp, float(prop))
         if isinstance(temp, float):
-            return cast("FloatT", float(prop(temp)))
-        return cast("FloatT", _call_on_array(prop, temp))
+            return _call_on_scalar(prop, temp) if callable(prop) else float(prop)
+        return _evaluate_array(prop, temp)
 
-    def viscosity(self, temp: FloatT) -> FloatT:
+    @overload
+    def viscosity(self, temp: RealScalar) -> float: ...
+
+    @overload
+    def viscosity(self, temp: NumPyIntegerArray) -> NumPyFloat64Array: ...
+
+    @overload
+    def viscosity(self, temp: ArrayT) -> ArrayT: ...
+
+    def viscosity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the user-defined dynamic viscosity.
 
@@ -144,7 +199,8 @@ class UserDefinedFluid(BaseFluid):
         """
         return self._evaluate_temperature_property(self._properties.viscosity, temp)
 
-    def specific_heat(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def specific_heat(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the user-defined specific heat.
 
@@ -153,7 +209,8 @@ class UserDefinedFluid(BaseFluid):
         """
         return self._evaluate_temperature_property(self._properties.specific_heat, temp)
 
-    def density(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def density(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the user-defined density.
 
@@ -162,7 +219,8 @@ class UserDefinedFluid(BaseFluid):
         """
         return self._evaluate_temperature_property(self._properties.density, temp)
 
-    def conductivity(self, temp: FloatT) -> FloatT:
+    @same_signature(viscosity)
+    def conductivity(self, temp: FloatOrArray) -> FloatOrArray:
         """
         Returns the user-defined thermal conductivity.
 
@@ -172,10 +230,13 @@ class UserDefinedFluid(BaseFluid):
         return self._evaluate_temperature_property(self._properties.conductivity, temp)
 
     @overload
-    def freeze_point(self, x: None = None) -> float: ...
+    def freeze_point(self, x: RealScalar | None = None) -> float: ...
 
     @overload
-    def freeze_point(self, x: FloatT) -> FloatT: ...
+    def freeze_point(self, x: NumPyIntegerArray) -> NumPyFloat64Array: ...
+
+    @overload
+    def freeze_point(self, x: ArrayT) -> ArrayT: ...
 
     def freeze_point(self, x: FloatOrArray | None = None) -> FloatOrArray:
         """
@@ -185,9 +246,7 @@ class UserDefinedFluid(BaseFluid):
         @return: Freezing point temperature(s) in Celsius
         """
         prop = self._properties.freeze_point
-        if x is None:
-            return float(prop(None)) if callable(prop) else float(prop)
-        value = as_input(x)
-        if isinstance(value, float):
-            return float(prop(value)) if callable(prop) else float(prop)
-        return _call_on_array(prop, value) if callable(prop) else full_like(value, float(prop))
+        value = None if x is None else as_input(x)
+        if value is None or isinstance(value, float):
+            return _call_on_scalar(prop, value) if callable(prop) else float(prop)
+        return _evaluate_array(prop, value)

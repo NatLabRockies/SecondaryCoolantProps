@@ -81,7 +81,7 @@ def cli(fluid: str, concentration: float, fluid_prop: str, temperature: float | 
             file=stderr,
         )
     if fluid == "water" or concentration == 0.0:
-        f = get_fluid("water")
+        f: BaseFluid = get_fluid("water")
         fluid = "water"
     else:
         f = get_fluid(fluid, concentration=concentration)

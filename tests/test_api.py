@@ -1,9 +1,52 @@
+from typing import TYPE_CHECKING, get_type_hints
+
 import pytest
 
 from scp import UserDefinedProperties, available_fluids, available_properties, get_fluid
+from scp._numeric import FloatOrArray
 from scp.propylene_glycol import PropyleneGlycol
 from scp.user_defined import UserDefinedFluid
 from scp.water import Water
+
+if TYPE_CHECKING:
+    import numpy as np
+    from numpy.typing import NDArray
+    from typing_extensions import assert_type
+
+    from scp._numeric import ArrayT
+
+    def _check_property_types(
+        temps: ArrayT,
+        integers: NDArray[np.int32],
+        floats: NDArray[np.float32],
+    ) -> None:
+        fluid = get_fluid("water")
+        assert_type(fluid, Water)
+        assert_type(fluid.freeze_point(), float)
+        properties = UserDefinedProperties(
+            viscosity=np.float32(0.5),
+            specific_heat=1,
+            density=np.int32(1000),
+            conductivity=1.0,
+            freeze_point=np.longdouble(-12),
+        )
+        custom = get_fluid("user_defined", properties=properties)
+        assert_type(custom, UserDefinedFluid)
+        assert_type(custom.freeze_point(), float)
+        assert_type(fluid.rho(20), float)
+        assert_type(fluid.pr(), float)
+        assert_type(fluid.cp(temps), ArrayT)
+        assert_type(Water().density(20), float)
+        assert_type(Water().freeze_point(temps), ArrayT)
+        assert_type(PropyleneGlycol(0.3).viscosity(floats), NDArray[np.float32])
+        assert_type(fluid.density(np.float32(20)), float)
+        assert_type(Water().freeze_point(np.int64(0)), float)
+        assert_type(fluid.rho(integers), NDArray[np.float64])
+
+
+@pytest.mark.parametrize("fluid_class", [Water, UserDefinedFluid])
+def test_freeze_point_annotations_resolve_at_runtime(fluid_class) -> None:
+    assert get_type_hints(fluid_class.freeze_point) == {"x": FloatOrArray | None, "return": FloatOrArray}
 
 
 def test_available_fluids_includes_user_defined_by_default() -> None:
