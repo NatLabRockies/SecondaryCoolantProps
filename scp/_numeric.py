@@ -137,6 +137,12 @@ def as_input(value: object) -> FloatOrArray:
     """
     if type(value) is float:  # fast path for the common case
         return value
+    np = sys.modules.get("numpy")
+    # Plain NumPy arrays expose the precision directly. Subclasses need the checks below.
+    if np is not None and type(value) is np.ndarray and hasattr(value, "__array_namespace__"):
+        dtype = value.dtype
+        if dtype.kind == "f" and dtype.itemsize >= 4:
+            return value
     if is_float(value):
         return float(value)
     xp = namespace(value)
