@@ -39,27 +39,6 @@ class BaseMelinder(BaseFluid):
     for Indirect Systems. 2nd ed. International Institute of Refrigeration.
     """
 
-    _ij_pairs = (
-        (0, 0),
-        (0, 1),
-        (0, 2),
-        (0, 3),
-        (1, 0),
-        (1, 1),
-        (1, 2),
-        (1, 3),
-        (2, 0),
-        (2, 1),
-        (2, 2),
-        (2, 3),
-        (3, 0),
-        (3, 1),
-        (3, 2),
-        (4, 0),
-        (4, 1),
-        (5, 0),
-    )
-
     @abstractmethod
     def coefficient_freezing(self) -> tuple:
         """
@@ -141,17 +120,18 @@ class BaseMelinder(BaseFluid):
 
         xc = self._check_concentration(x)
 
-        xxm = (xc * 100) - self.x_base
-        yym = self.t_base
-        x_xm = [xxm**p for p in range(6)]
-        y_ym = [yym**p for p in range(4)]
+        dx = (xc * 100) - self.x_base
+        t = self.t_base
+        row0, row1, row2, row3, row4, row5 = c_arr[:6]
 
-        f_ret: Any = 0.0
-
-        for i, j in BaseMelinder._ij_pairs:
-            f_ret += c_arr[i][j] * x_xm[i] * y_ym[j]
-
-        return property_result(xc, f_ret)
+        # Evaluate each row at the base temperature, then the quintic in concentration.
+        a0 = ((row0[3] * t + row0[2]) * t + row0[1]) * t + row0[0]
+        a1 = ((row1[3] * t + row1[2]) * t + row1[1]) * t + row1[0]
+        a2 = ((row2[3] * t + row2[2]) * t + row2[1]) * t + row2[0]
+        a3 = (row3[2] * t + row3[1]) * t + row3[0]
+        a4 = row4[1] * t + row4[0]
+        freeze = ((((row5[0] * dx + a4) * dx + a3) * dx + a2) * dx + a1) * dx + a0
+        return property_result(xc, freeze)
 
     def _f_prop(
         self,
@@ -202,18 +182,21 @@ class BaseMelinder(BaseFluid):
         """
         if self.x_base is None:
             raise ValueError("x_base is not set")
-        xxm = self.x_pct - self.x_base
+        dx = self.x_pct - self.x_base
         cache = self._cubics_by_property
         cached = cache.get(property_name)
-        if cached is not None and cached[0] is c_arr and cached[1] == xxm:
+        if cached is not None and cached[0] is c_arr and cached[1] == dx:
             return cached[2]
 
-        x_xm = [xxm**p for p in range(6)]
-        coefficients = [0.0, 0.0, 0.0, 0.0]
-        for i, j in BaseMelinder._ij_pairs:
-            coefficients[j] += c_arr[i][j] * x_xm[i]
-        result = (coefficients[0], coefficients[1], coefficients[2], coefficients[3])
-        cache[property_name] = (c_arr, xxm, result)
+        # Each column is a polynomial in dx, with degrees 5, 4, 3 and 2 respectively.
+        row0, row1, row2, row3, row4, row5 = c_arr[:6]
+        result = (
+            ((((row5[0] * dx + row4[0]) * dx + row3[0]) * dx + row2[0]) * dx + row1[0]) * dx + row0[0],
+            (((row4[1] * dx + row3[1]) * dx + row2[1]) * dx + row1[1]) * dx + row0[1],
+            ((row3[2] * dx + row2[2]) * dx + row1[2]) * dx + row0[2],
+            (row2[3] * dx + row1[3]) * dx + row0[3],
+        )
+        cache[property_name] = (c_arr, dx, result)
         return result
 
     @overload
